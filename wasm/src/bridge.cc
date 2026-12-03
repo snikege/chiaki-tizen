@@ -1341,7 +1341,7 @@ static void PsnWsListen(std::string token, std::string fqdn)
 	cfg.n_headers = (int)(sizeof(headers) / sizeof(headers[0]));
 	cfg.verify_peer = 0; // TODO: bundle Sony CA roots and verify
 	cfg.timeout_ms = 12000; // Bound DNS/TCP/TLS/WebSocket handshake below the JS 15s waiter.
-	EmitEvent("psnWsConnecting", "\\"host\\":\\"" + fqdn + "\\",\\"port\\":443");
+	EmitEvent("psnWsConnecting", "\"host\":\"" + fqdn + "\",\"port\":443");
 
 	ws_client *c = nullptr;
 	ws_status s = ws_connect(&cfg, &c);
