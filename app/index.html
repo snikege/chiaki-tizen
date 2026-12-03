@@ -475,6 +475,7 @@
     var elapsed = Date.now() - (window.__ctBootStartedAt || Date.now());
     var line = '+' + elapsed + 'ms ' + text;
     window.__ctDiagnostics.push(line);
+    if (window.__ctPersistDiag) window.__ctPersistDiag(line);
     // Was capped at 16, which a single pthread pool warm-up
     // (PTHREAD_POOL_SIZE=16, each worker posting 2-3 messages) could exceed
     // on its own, silently evicting every checkpoint from later in boot
