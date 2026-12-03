@@ -53,8 +53,21 @@ var state = {
   registData2B64: null,
   customData1B64: null,
   localRegistIp: '',
-  reqId: 0
+  reqId: 0,
+  progressHandler: null
 };
+
+function setPhase(phase) {
+  state.phase = phase;
+  if (typeof state.progressHandler === 'function') {
+    try { state.progressHandler(phase); } catch (e) {}
+  }
+}
+
+function setProgressHandler(handler) {
+  state.progressHandler = typeof handler === 'function' ? handler : null;
+  if (state.progressHandler) state.progressHandler(state.phase);
+}
 
 // 20 random bytes -> base64 ; random 16-bit sid. Generated once per session.
 function generateLocalIds() {
@@ -548,7 +561,7 @@ function fetchPushFqdn() {
 }
 
 function createSession() {
-  state.phase = 'creating';
+  setPhase('creating-session');
   // The push channel must be open before creating the session; Sony emits
   // the session-created/member-joined notifications on that channel.
   var pushCtxId = cryptoRandomUuid();
@@ -610,7 +623,7 @@ function buildConnRequest() {
 //    push notification -> onNotification(). Mirrors session_message_fmt wrapped
 //    in the "ver=1.0, type=text, body=..." envelope.
 function sendOffer() {
-  state.phase = 'offer';
+  setPhase('sending-offer');
   generateLocalIds();
   var body = JSON.stringify({
     action: 'OFFER', reqId: state.reqId, error: 0, connRequest: buildConnRequest()
@@ -663,7 +676,7 @@ function onNotification(json) {
       });
     }
     if (body.action === 'ACCEPT' || body.action === 'RESULT') {
-      state.phase = 'answer';
+      setPhase('console-answered');
       resolveWaiter('answer', body);
     }
   } catch (e) {}
@@ -683,7 +696,7 @@ function extractBody(json) {
 
 // 5. Hand the punched sockets to chiaki and start the stream.
 function startRemote(punchResult) {
-  state.phase = 'starting';
+  setPhase('starting-stream');
   var c = state.console;
   var s = window.ChiakiTizen.loadStreamSettingsForRemote
     ? window.ChiakiTizen.loadStreamSettingsForRemote()
@@ -703,7 +716,7 @@ function startRemote(punchResult) {
 	}
 
 function startAutoRegist(punchResult) {
-  state.phase = 'auto-registering';
+  setPhase('registering-console');
   var c = state.console;
   if (!c.accountB64) throw new Error('missing PSN Account ID for automatic pairing');
   if (!state.customData1B64) throw new Error('console did not provide registration data');
@@ -814,7 +827,7 @@ function preparePsnConnection(consoleEntry) {
       };
     })
     .catch(function(e) {
-      state.phase = 'error';
+      setPhase('error');
       try { T.wsClose(); } catch (closeError) {}
       throw e;
     });
@@ -862,10 +875,10 @@ function cryptoRandomHexFromBytes(bytes) {
 // arrives base64-encoded in ev.data.
 function onTransportEvent(ev) {
   switch (ev.type) {
-    case 'psnWsOpen': state.phase = 'ws'; resolveWaiter('psnWsOpen', ev); break;
+    case 'psnWsOpen': setPhase('push-connected'); resolveWaiter('psnWsOpen', ev); break;
     case 'psnWsClosed':
       if (state.phase !== 'starting') {
-        state.phase = 'idle';
+        setPhase('push-closed');
         var wsError = new Error(ev.reason || 'PSN push WebSocket closed');
         rejectWaiter('psnWsOpen', wsError);
         rejectWaiter('customData1', wsError);
@@ -920,6 +933,7 @@ window.ChiakiPSN = {
   ensureAccessToken: ensureAccessToken,
   connectRemote: connectRemote,
   autoRegister: autoRegister,
+  setProgressHandler: setProgressHandler,
   listRemotePlayDevices: listRemotePlayDevices,
   onNotification: onNotification,
   onTransportEvent: onTransportEvent,
