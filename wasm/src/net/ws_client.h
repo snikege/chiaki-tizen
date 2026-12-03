@@ -69,6 +69,9 @@ ws_status ws_send(ws_client *c, int opcode, const uint8_t *data, size_t len);
 ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 	int *opcode, size_t *out_len);
 
+// Interrupt a blocking receive without freeing the client. Safe to call from another thread.
+void ws_interrupt(ws_client *c);
+
 void ws_close(ws_client *c);
 
 const char *ws_strerror(ws_status s);
