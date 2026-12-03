@@ -2519,8 +2519,8 @@ function showDebugReport(uploadToDrive) {
 function uploadDebugReportToDrive(report, status) {
   var urlEl = document.getElementById('drive-log-url');
   var url = urlEl ? String(urlEl.value || '').trim() : '';
-  if (!url || !/^https:\/\/script\.google\.com\/macros\/s\//i.test(url)) {
-    status.textContent = 'Paste your Google Apps Script Web App URL first.';
+  if (!url || !/^http:\/\/(?:\d{1,3}\.){3}\d{1,3}:\d+\/upload\?key=[A-Za-z0-9-]+$/i.test(url)) {
+    status.textContent = 'Paste the Android receiver address shown in the phone app.';
     status.className = 'status err';
     return;
   }
@@ -2533,8 +2533,8 @@ function uploadDebugReportToDrive(report, status) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: String(report || '').slice(0, 180000)
   }).then(function() {
-    // no-cors intentionally hides the response; the request was handed to Google.
-    status.textContent = 'Upload sent to Google Drive. Check the Chiaki-TV log file in Drive.';
+    // no-cors hides the response; check the receiver screen for a saved-file confirmation.
+    status.textContent = 'Transfer request sent. Check the Android receiver and Downloads/ChiakiLogs.';
     status.className = 'status ok';
   }).catch(function(err) {
     status.textContent = 'Phone transfer failed: ' + (err && err.message ? err.message : 'network error');
