@@ -33,6 +33,7 @@ var REMOTE_PLAY_INTERNET_ENABLED = true;
 var PSN_AUTH_ENABLED = true;
 var PSN_RAW_TOKEN_FIELD_ENABLED = false;
 var LOCAL_PAIRING_ACCOUNT_KEY = 'localPairingAccountId';
+var DRIVE_LOG_URL_KEY = 'chiakiDriveLogUrl';
 var SPLASH_MIN_VISIBLE_MS = 1400;
 var splashShownAt = (window.__ctSplashShownAt && Number(window.__ctSplashShownAt)) || Date.now();
 var splashHideTimer = null;
@@ -2359,7 +2360,7 @@ function sendDebugReportText(report, status) {
   }
 }
 
-function showDebugReport() {
+function showDebugReport(uploadToDrive) {
   var reportEl = document.getElementById('debug-report');
   var status = document.getElementById('settings-status');
   var settings = loadStreamSettings();
@@ -2375,6 +2376,7 @@ function showDebugReport() {
       ' devicePixelRatio=' + (window.devicePixelRatio || 1),
     'moduleReady=' + state.moduleReady + ' moduleFailed=' + state.moduleFailed +
       ' screen=' + state.screen + ' streaming=' + state.streaming,
+    'psnState ' + compactJson(window.ChiakiPSN && window.ChiakiPSN.state ? { phase: window.ChiakiPSN.state.phase || '', wsFqdn: window.ChiakiPSN.state.wsFqdn || '' } : {}),
     'lastFailure stage=' + state.lastFailureStage +
       (state.lastFailureReason ? (' reason=' + redactDebugText(state.lastFailureReason)) : ''),
     'streamMilestones ' + milestoneSummary(),
@@ -2421,9 +2423,36 @@ function showDebugReport() {
   render();
   appendSystemInfo(lines, render, function() {
     render();
-    sendDebugReportText(reportEl.value, status);
+    if (uploadToDrive) uploadDebugReportToDrive(reportEl.value, status);
+    else sendDebugReportText(reportEl.value, status);
   });
   reportEl.focus();
+}
+
+function uploadDebugReportToDrive(report, status) {
+  var urlEl = document.getElementById('drive-log-url');
+  var url = urlEl ? String(urlEl.value || '').trim() : '';
+  if (!url || !/^https:\/\/script\.google\.com\/macros\/s\//i.test(url)) {
+    status.textContent = 'Paste your Google Apps Script Web App URL first.';
+    status.className = 'status err';
+    return;
+  }
+  try { localStorage.setItem(DRIVE_LOG_URL_KEY, url); } catch (e) {}
+  status.textContent = 'Uploading diagnostic report to Google Drive...';
+  status.className = 'status';
+  fetch(url, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: String(report || '').slice(0, 180000)
+  }).then(function() {
+    // no-cors intentionally hides the response; the request was handed to Google.
+    status.textContent = 'Upload sent to Google Drive. Check the Chiaki-TV log file in Drive.';
+    status.className = 'status ok';
+  }).catch(function(err) {
+    status.textContent = 'Drive upload failed: ' + (err && err.message ? err.message : 'network error');
+    status.className = 'status err';
+  });
 }
 
 function resetSavedData() {
@@ -2980,7 +3009,10 @@ document.getElementById('btn-reset-data').addEventListener('click', resetSavedDa
 document.getElementById('btn-settings-cancel').addEventListener('click', function() {
   show('consoles');
 });
-document.getElementById('btn-psn-debug-report').addEventListener('click', showDebugReport);
+document.getElementById('btn-psn-debug-report').addEventListener('click', function() { showDebugReport(false); });
+document.getElementById('btn-drive-log-upload').addEventListener('click', function() { showDebugReport(true); });
+var driveLogUrlEl = document.getElementById('drive-log-url');
+if (driveLogUrlEl) driveLogUrlEl.value = localStorage.getItem(DRIVE_LOG_URL_KEY) || '';
 document.getElementById('btn-psn-reset-data').addEventListener('click', resetSavedData);
 document.getElementById('btn-psn-cancel-settings').addEventListener('click', function() {
   show('consoles');
