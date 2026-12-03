@@ -1770,7 +1770,33 @@ function pairPsnListedDevice(button) {
   state.registTargetLabel = label;
   state.registTargetDuid = duid;
   state.autoRegistActive = true;
-  if (panel) panel.textContent = 'Pairing ' + label + ' through PSN. Keep the TV on…';
+  if (window.ChiakiPSN.setProgressHandler) {
+    window.ChiakiPSN.setProgressHandler(function(phase) {
+      var labels = {
+        'checking-psn-account': 'Checking PSN login…',
+        'matching-console': 'Matching your PS5 account…',
+        'finding-push-server': 'Finding PlayStation push server…',
+        'connecting-push': 'Connecting securely to PlayStation…',
+        'push-connected': 'Connected to PlayStation. Creating session…',
+        'creating-session': 'Creating Remote Play session…',
+        'waking-ps5': 'Sending Remote Play request to PS5…',
+        'checking-network': 'Checking network path…',
+        'waiting-ps5-registration-data': 'Waiting for PS5 registration data…',
+        'waiting-ps5-answer': 'Waiting for the PS5 to answer…',
+        'sending-offer': 'Sending connection details to PS5…',
+        'console-answered': 'PS5 answered. Opening connection…',
+        'opening-control-channel': 'Opening controller channel…',
+        'opening-video-channel': 'Opening video channel…',
+        'registering-console': 'Registering this TV with PS5…',
+        'starting-stream': 'Starting Remote Play…',
+        'error': 'Pairing stopped with an error.',
+        'push-closed': 'PlayStation push connection closed.'
+      };
+      if (panel) panel.textContent = (labels[phase] || ('Pairing: ' + phase)) +
+        ' Keep the TV on…';
+    });
+  }
+  if (panel) panel.textContent = 'Starting PS5 pairing through PSN…';
   window.ChiakiPSN.autoRegister({
     host: '',
     ps5: ps5,
@@ -1788,7 +1814,10 @@ function pairPsnListedDevice(button) {
 function onAutoRegistFinished(ev) {
   if (!state.autoRegistActive && !(ev && ev.success)) return;
   var status = document.getElementById('regist-status');
+  var panel = document.getElementById('psn-device-picker');
   state.autoRegistActive = false;
+  if (window.ChiakiPSN && window.ChiakiPSN.setProgressHandler)
+    window.ChiakiPSN.setProgressHandler(null);
   if (C) C.sessionStop();
   if (ev.success) {
     var pairedDuid = ev.duid || state.registTargetDuid || '';
@@ -1805,14 +1834,21 @@ function onAutoRegistFinished(ev) {
       label: state.registTargetLabel || '',
       duid: pairedDuid
     });
-    status.textContent = 'Paired automatically with ' + (ev.serverNickname || 'console') + '.';
-    status.className = 'status ok';
+    if (status) {
+      status.textContent = 'Paired automatically with ' + (ev.serverNickname || 'console') + '.';
+      status.className = 'status ok';
+    }
+    if (panel) panel.textContent = 'PS5 paired successfully. You can now connect to it.';
     restartDiscovery();
     setTimeout(function() { show('consoles'); renderConsoleList(); }, 1200);
   } else {
-    status.textContent = 'Automatic pairing failed: ' +
+    var message = 'Automatic pairing failed: ' +
       (ev.error || 'check PSN sign-in and Remote Play settings.');
-    status.className = 'status err';
+    if (status) {
+      status.textContent = message;
+      status.className = 'status err';
+    }
+    if (panel) panel.textContent = message;
   }
 }
 
