@@ -1701,22 +1701,100 @@ function onRegistFinished(ev) {
   }
 }
 
+function findPsnDevices() {
+  var panel = document.getElementById('psn-device-picker');
+  if (!panel) return;
+  if (!window.ChiakiPSN || !window.ChiakiPSN.listRemotePlayDevices ||
+      !window.ChiakiPSN.loadToken || !window.ChiakiPSN.loadToken()) {
+    panel.classList.remove('hidden');
+    panel.textContent = 'Sign in to PSN first in Settings > PSN Login.';
+    return;
+  }
+  panel.classList.remove('hidden');
+  panel.textContent = 'Loading consoles linked to your PlayStation account…';
+  window.ChiakiPSN.listRemotePlayDevices().then(function(devices) {
+    panel.innerHTML = '';
+    if (!devices || !devices.length) {
+      panel.textContent = 'No Remote Play-enabled PS4/PS5 was returned by PSN for this account.';
+      return;
+    }
+    var heading = document.createElement('p');
+    heading.className = 'psn-device-heading';
+    heading.textContent = 'Consoles linked to PSN — select one to pair remotely';
+    panel.appendChild(heading);
+    devices.forEach(function(device) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tv-btn psn-device-choice';
+      button.setAttribute('data-nav', '');
+      button.dataset.duid = device.duid;
+      button.dataset.ps5 = device.platform === 'PS5' ? '1' : '0';
+      button.dataset.name = device.name || device.platform;
+      button.textContent = (device.name || device.platform) + ' (' + device.platform + ') — Pair via PSN';
+      panel.appendChild(button);
+    });
+  }).catch(function(err) {
+    panel.textContent = 'PSN device lookup failed: ' +
+      (err && err.message ? err.message : 'unknown error');
+  });
+}
+
+function pairPsnListedDevice(button) {
+  var duid = button.dataset.duid || '';
+  var ps5 = button.dataset.ps5 === '1';
+  var label = button.dataset.name || (ps5 ? 'PS5' : 'PS4');
+  var profiles = window.ChiakiPSN && window.ChiakiPSN.getProfiles
+    ? window.ChiakiPSN.getProfiles() : [];
+  var activeId = window.ChiakiPSN && window.ChiakiPSN.getActiveProfileId
+    ? window.ChiakiPSN.getActiveProfileId() : '';
+  var profile = profiles.find(function(p) { return p.id === activeId; }) || profiles[0];
+  var account = profile && profile.accountB64
+    ? profile.accountB64 : (localStorage.getItem('psnRemoteAccountId') || '');
+  var panel = document.getElementById('psn-device-picker');
+  if (!duid || !account) {
+    if (panel) panel.textContent = 'The active PSN profile has no account ID. Sign in again and save the login.';
+    return;
+  }
+  state.registTargetHost = '';
+  state.registTargetPs5 = ps5;
+  state.registTargetAccount = account;
+  state.registTargetLabel = label;
+  state.registTargetDuid = duid;
+  state.autoRegistActive = true;
+  if (panel) panel.textContent = 'Pairing ' + label + ' through PSN. Keep the TV on…';
+  window.ChiakiPSN.autoRegister({
+    host: '',
+    ps5: ps5,
+    accountB64: account,
+    duid: duid,
+    nickname: label,
+    label: label,
+    discoveredName: label
+  }).catch(function(err) {
+    onAutoRegistFinished({ success: false,
+      error: err && err.message ? err.message : 'PSN pairing failed' });
+  });
+}
+
 function onAutoRegistFinished(ev) {
   if (!state.autoRegistActive && !(ev && ev.success)) return;
   var status = document.getElementById('regist-status');
   state.autoRegistActive = false;
   if (C) C.sessionStop();
   if (ev.success) {
+    var pairedDuid = ev.duid || state.registTargetDuid || '';
     upsertConsole({
+      id: !state.registTargetHost && pairedDuid
+        ? ('psn:' + pairedDuid) : undefined,
       host: state.registTargetHost,
       ps5: !!state.registTargetPs5,
-      nickname: ev.serverNickname,
+      nickname: ev.serverNickname || state.registTargetLabel,
       registKeyB64: ev.registKeyB64,
       rpKeyB64: ev.rpKeyB64,
       target: ev.target,
       accountB64: state.registTargetAccount || '',
       label: state.registTargetLabel || '',
-      duid: ev.duid || state.registTargetDuid || ''
+      duid: pairedDuid
     });
     status.textContent = 'Paired automatically with ' + (ev.serverNickname || 'console') + '.';
     status.className = 'status ok';
@@ -2810,6 +2888,11 @@ document.addEventListener('keyup', function(e) {
 // ---------------------------------------------------------------------------
 // Wire up buttons + register TV keys
 // ---------------------------------------------------------------------------
+document.getElementById('btn-find-psn').addEventListener('click', findPsnDevices);
+document.getElementById('psn-device-picker').addEventListener('click', function(ev) {
+  var button = ev.target.closest('.psn-device-choice');
+  if (button) pairPsnListedDevice(button);
+});
 document.getElementById('btn-add-manual').addEventListener('click', function() {
   openRegist('', true); // blank IP; default to PS5
 });
