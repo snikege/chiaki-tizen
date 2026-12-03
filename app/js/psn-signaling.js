@@ -6,10 +6,10 @@
  *   - WASM: authenticated push WebSocket (mbedTLS + framing), STUN, and UDP
  *     hole-punch transport, exposed through the ct_psn_* bridge functions.
  *
- * STATUS: experimental. The OAuth login/account-id helper and signaling state
- * machine mirror chiaki-ng's Remote Play path. Remaining known work is tracked
- * in docs/remote-play-integration-status.md, chiefly socket reuse for STUN +
- * punch, console DUID lookup/cache, and on-device PSN bring-up.
+ * STATUS: experimental. The OAuth/login and signaling flow, console DUID
+ * lookup, authenticated push channel, STUN, and UDP candidate checks are
+ * wired. Remaining validation is tracked in docs/remote-play-integration-status.md,
+ * especially Sony response compatibility and on-device PSN bring-up.
  */
 'use strict';
 
