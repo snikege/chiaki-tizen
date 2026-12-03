@@ -62,7 +62,7 @@ static void test_packet(void)
 }
 
 // ---- loopback fake console (bidirectional) ----
-struct console_ctx { int fd; int saw_our_resp; };
+struct console_ctx { int fd; int saw_our_resp; uint8_t our_req_id[PUNCH_REQID_SIZE]; };
 
 static void raw_pkt(uint8_t *buf, uint32_t type, const uint8_t reqid[5])
 {
@@ -87,10 +87,10 @@ static void *fake_console(void *arg)
 	uint8_t cid[5] = { 0xB0, 0xB1, 0xB2, 0xB3, 0xB4 };
 	raw_pkt(creq, PUNCH_MSG_REQ, cid);
 	sendto(ctx->fd, creq, sizeof(creq), 0, (struct sockaddr *)&from, fl);
-	// 3. answer OUR request (punch_run uses deterministic id 0xA0..0xA4)
-	uint8_t our_id[5] = { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4 };
+	// 3. answer OUR request by echoing the random id we actually received.
+	memcpy(ctx->our_req_id, buf + PUNCH_OFF_REQID, PUNCH_REQID_SIZE);
 	uint8_t cresp[PUNCH_PKT_SIZE];
-	raw_pkt(cresp, PUNCH_MSG_RESP, our_id);
+	raw_pkt(cresp, PUNCH_MSG_RESP, ctx->our_req_id);
 	sendto(ctx->fd, cresp, sizeof(cresp), 0, (struct sockaddr *)&from, fl);
 	// 4. confirm we answered its probe
 	struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
@@ -130,7 +130,7 @@ static void test_loopback_punch(void)
 	struct timeval tv = { .tv_sec = 3, .tv_usec = 0 };
 	setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-	struct console_ctx ctx = { .fd = cfd, .saw_our_resp = 0 };
+	struct console_ctx ctx = { .fd = cfd, .saw_our_resp = 0, .our_req_id = {0} };
 	pthread_t th;
 	pthread_create(&th, NULL, fake_console, &ctx);
 
