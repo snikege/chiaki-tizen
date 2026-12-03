@@ -389,8 +389,15 @@ ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 		ws_status s = tls_read_all(c, h2, 2);
 		if(s != WS_OK)
 			return s;
+		// Server frames must not be masked and RSV bits must be clear unless
+		// an extension was negotiated (we negotiate none).
+		if((h2[0] & 0x70) != 0 || (h2[1] & 0x80) != 0)
+			return WS_ERR_PROTO;
 		int op = h2[0] & 0x0f;
-		int server_masked = (h2[1] & 0x80) != 0;
+		if(op != WS_OP_CONT && op != WS_OP_TEXT && op != WS_OP_BIN
+			&& op != WS_OP_CLOSE && op != WS_OP_PING && op != WS_OP_PONG)
+			return WS_ERR_PROTO;
+		int fin = (h2[0] & 0x80) != 0;
 		uint64_t plen = h2[1] & 0x7f;
 		if(plen == 126)
 		{
@@ -406,11 +413,12 @@ ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 			for(int i = 0; i < 8; i++)
 				plen = (plen << 8) | ext[i];
 		}
-		uint8_t smask[4] = {0};
-		if(server_masked)
-		{
-			if((s = tls_read_all(c, smask, 4)) != WS_OK) return s;
-		}
+		// Control frames are final and limited to 125 bytes. Bound every
+		// payload before allocation so a peer cannot force an unbounded malloc.
+		if((op & 0x08) && (!fin || plen > 125))
+			return WS_ERR_PROTO;
+		if(plen > buf_size || plen > 65536)
+			return WS_ERR_PROTO;
 
 		// Read payload into a scratch buffer (control frames are small).
 		uint8_t *payload = NULL;
@@ -424,8 +432,6 @@ ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 				free(payload);
 				return s;
 			}
-			if(server_masked)
-				ws_mask(payload, (size_t)plen, smask);
 		}
 
 		if(op == WS_OP_PING)
@@ -445,13 +451,19 @@ ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 			return WS_ERR_CLOSED;
 		}
 
-		// Application frame (TEXT/BIN/CONT)
-		size_t copy = (size_t)plen < buf_size ? (size_t)plen : buf_size;
-		if(payload && copy)
-			memcpy(buf, payload, copy);
+		// The signaling channel sends complete text/binary messages. We do
+		// not negotiate fragmentation extensions; reject continuations rather
+		// than silently presenting partial JSON to the JS state machine.
+		if(!fin || op == WS_OP_CONT)
+		{
+			free(payload);
+			return WS_ERR_PROTO;
+		}
+		if(payload && plen)
+			memcpy(buf, payload, (size_t)plen);
 		free(payload);
 		*opcode = op;
-		*out_len = copy;
+		*out_len = (size_t)plen;
 		return WS_OK;
 	}
 }
