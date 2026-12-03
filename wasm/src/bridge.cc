@@ -1416,6 +1416,18 @@ CT_EXPORT void ct_psn_ws_close()
 	});
 }
 
+// PSN UDP sockets are drained with MSG_DONTWAIT after select() in the
+// hole-punch loop. Create them non-blocking up front; the Tizen socket
+// extension does not provide fcntl() to change mode later.
+static int PsnCreateUdpSocket()
+{
+	int type = SOCK_DGRAM;
+#ifdef SOCK_NONBLOCK
+	type |= SOCK_NONBLOCK;
+#endif
+	return socket(AF_INET, type, 0);
+}
+
 // Discover our public IP:port mappings (candidates) via STUN, retaining the
 // exact sockets so the later hole-punch uses the same NAT mappings.
 CT_EXPORT int ct_psn_stun_gather(const char *host, const char *port)
@@ -1430,8 +1442,8 @@ CT_EXPORT int ct_psn_stun_gather(const char *host, const char *port)
 			return;
 		}
 
-		int ctrl_fd = socket(AF_INET, SOCK_DGRAM, 0);
-		int data_fd = socket(AF_INET, SOCK_DGRAM, 0);
+		int ctrl_fd = PsnCreateUdpSocket();
+		int data_fd = PsnCreateUdpSocket();
 		if(ctrl_fd < 0 || data_fd < 0)
 		{
 			if(ctrl_fd >= 0)
