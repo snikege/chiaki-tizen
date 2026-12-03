@@ -740,10 +740,14 @@ function waitFor(key, timeoutMs) {
       delete waiters[key];
       reject(new Error('timeout waiting for ' + key));
     }, timeoutMs || 15000);
-    waiters[key] = function(val) { clearTimeout(to); delete waiters[key]; resolve(val); };
+    waiters[key] = {
+      resolve: function(val) { clearTimeout(to); delete waiters[key]; resolve(val); },
+      reject: function(err) { clearTimeout(to); delete waiters[key]; reject(err); }
+    };
   });
 }
-function resolveWaiter(key, val) { if (waiters[key]) waiters[key](val); }
+function resolveWaiter(key, val) { if (waiters[key]) waiters[key].resolve(val); }
+function rejectWaiter(key, err) { if (waiters[key]) waiters[key].reject(err); }
 
 function preparePsnConnection(consoleEntry) {
   state.console = consoleEntry;
@@ -844,12 +848,19 @@ function cryptoRandomHex(nbytes) {
 function onTransportEvent(ev) {
   switch (ev.type) {
     case 'psnWsOpen': state.phase = 'ws'; resolveWaiter('psnWsOpen', ev); break;
-    case 'psnWsClosed': if (state.phase !== 'starting') state.phase = 'idle'; break;
+    case 'psnWsClosed':
+      if (state.phase !== 'starting') {
+        state.phase = 'idle';
+        rejectWaiter('psnWsOpen', new Error(ev.reason || 'PSN push WebSocket closed before opening'));
+      }
+      break;
     case 'psnNotification':
       try { onNotification(JSON.parse(atobUtf8(ev.data))); } catch (e) {}
       break;
     case 'psnStun':
-      if (ev.ip) resolveWaiter('psnStun', ev);
+      // Resolve both success and error events so the caller can report the
+      // actual STUN failure instead of masking it as a generic timeout.
+      resolveWaiter('psnStun', ev);
       break;
     case 'psnPunch':
       if (ev.error) resolveWaiter('psnPunch', ev); // let the flow surface the error
