@@ -831,7 +831,11 @@ function preparePsnConnection(consoleEntry) {
         psIp: chosen.ip || '', psCtrlPort: chosen.port || 9295
       };
     })
-    .catch(function(e) { state.phase = 'error'; throw e; });
+    .catch(function(e) {
+      state.phase = 'error';
+      try { T.wsClose(); } catch (closeError) {}
+      throw e;
+    });
 }
 
 // Full flow orchestrator: session -> push WS -> STUN -> offer -> await answer
@@ -880,7 +884,11 @@ function onTransportEvent(ev) {
     case 'psnWsClosed':
       if (state.phase !== 'starting') {
         state.phase = 'idle';
-        rejectWaiter('psnWsOpen', new Error(ev.reason || 'PSN push WebSocket closed before opening'));
+        var wsError = new Error(ev.reason || 'PSN push WebSocket closed');
+        rejectWaiter('psnWsOpen', wsError);
+        rejectWaiter('customData1', wsError);
+        rejectWaiter('answer', wsError);
+        rejectWaiter('psnPunch', wsError);
       }
       break;
     case 'psnNotification':
