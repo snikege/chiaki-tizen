@@ -199,7 +199,15 @@ function tokenPost(body) {
 }
 
 function exchangeRedirect(input) {
-  var code = parseRedirectCode(input);
+  var code;
+  try {
+    if (window.__ctReport) window.__ctReport('psn-auth', 'redirect code parsing started');
+    code = parseRedirectCode(input);
+  } catch (err) {
+    if (window.__ctReport) window.__ctReport('psn-auth', 'redirect code parsing failed: ' + (err && err.message ? err.message : 'unknown'));
+    return Promise.reject(err);
+  }
+  if (window.__ctReport) window.__ctReport('psn-auth', 'redirect code parsed');
   return tokenPost({
     grant_type: 'authorization_code',
     code: code,
