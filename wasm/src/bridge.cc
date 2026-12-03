@@ -1336,9 +1336,6 @@ static void PsnWsListen(std::string token, std::string fqdn)
 	std::vector<uint8_t> buf(65536);
 	int opcode = 0;
 	size_t n = 0;
-	while(g_state && g_state->psn_ws_running.load())
-	{
-		ws_status r = ws_recv(c, buf.data(), buf.size(), &opcode, &n);
 	std::string close_reason = "ended";
 	while(g_state && g_state->psn_ws_running.load())
 	{
