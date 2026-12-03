@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/ssl.h>
@@ -455,12 +456,20 @@ ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 	}
 }
 
+void ws_interrupt(ws_client *c)
+{
+	if(!c)
+		return;
+	// shutdown() wakes a thread blocked in mbedTLS' socket BIO. Do not close
+	// or free the descriptor here: the listener thread owns final cleanup.
+	if(c->net.fd >= 0)
+		shutdown(c->net.fd, SHUT_RDWR);
+}
+
 void ws_close(ws_client *c)
 {
 	if(!c)
 		return;
-	// best-effort close notify
-	mbedtls_ssl_close_notify(&c->ssl);
 	if(c->have_ca)
 		mbedtls_x509_crt_free(&c->cacert);
 	mbedtls_ssl_free(&c->ssl);
