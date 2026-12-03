@@ -533,7 +533,7 @@ function fetchPushFqdn() {
     if (!state.wsFqdn) throw new Error('PSN push server response did not contain an FQDN');
     // Sony may return a URL-like value in some API variants; ws_client expects
     // only a DNS hostname, never a scheme, path, or port.
-    state.wsFqdn = String(state.wsFqdn).replace(/^wss?:\\/\\//i, '').split('/')[0].split(':')[0];
+    state.wsFqdn = String(state.wsFqdn).replace(/^wss?:\/\//i, '').split('/')[0].split(':')[0];
     if (!state.wsFqdn) throw new Error('invalid PSN push server hostname');
     return state.wsFqdn;
   });
