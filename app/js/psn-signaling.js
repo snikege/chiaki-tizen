@@ -155,7 +155,7 @@ function saveTokenBundle(json, deferProfileSave) {
   var expiresIn = parseInt(json.expires_in, 10);
   if (expiresIn > 0)
     localStorage.setItem('psnTokenExpiresAt', String(Date.now() + Math.max(0, expiresIn - 60) * 1000));
-  saveCurrentProfile();
+  if (!deferProfileSave) saveCurrentProfile();
   return json.access_token;
 }
 
@@ -166,7 +166,7 @@ function saveAccountIds(decimal, deferProfileSave) {
   if (b64) localStorage.setItem('psnRemoteAccountId', b64);
   localStorage.setItem('psnRemoteAccountIdDecimal', decimal);
   state.accountId = decimal;
-  saveCurrentProfile();
+  if (!deferProfileSave) saveCurrentProfile();
   return b64;
 }
 
@@ -174,7 +174,7 @@ function saveOnlineId(json, deferProfileSave) {
   var onlineId = json && (json.online_id || json.onlineId || json.account_name || json.accountName);
   if (onlineId)
     localStorage.setItem('psnRemoteOnlineId', String(onlineId));
-  saveCurrentProfile();
+  if (!deferProfileSave) saveCurrentProfile();
 }
 
 function tokenPost(body) {
@@ -188,7 +188,9 @@ function tokenPost(body) {
   }, 20000).then(function(r) {
     if (!r.ok) throw new Error('PSN token request failed: ' + r.status);
     return r.json();
-  }).then(function(json) {\n    return saveTokenBundle(json, body.grant_type === 'authorization_code');\n  });
+  }).then(function(json) {
+    return saveTokenBundle(json, body.grant_type === 'authorization_code');
+  });
 }
 
 function exchangeRedirect(input) {
@@ -235,8 +237,8 @@ function fetchAccountId(accessToken) {
     if (!r.ok) throw new Error('PSN account request failed: ' + r.status);
     return r.json();
   }).then(function(json) {
-    saveOnlineId(json);
-    var b64 = saveAccountIds(json && json.user_id);
+    saveOnlineId(json, true);
+    var b64 = saveAccountIds(json && json.user_id, true);
     saveCurrentProfile();
     return b64;
   });
