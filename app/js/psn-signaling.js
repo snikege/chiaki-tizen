@@ -803,9 +803,11 @@ function preparePsnConnection(consoleEntry) {
       return state.customData1B64 || waitFor('customData1', 30000);
     })
     .then(function() {
-      return sendOffer(); // REST; the console answers over the push WS
+      // Install the waiter first: the console can answer immediately after
+      // the REST request reaches Sony and its push notification is delivered.
+      var answer = waitFor('answer', 30000);
+      return sendOffer().then(function() { return answer; });
     })
-    .then(function() { return waitFor('answer', 30000); })
     .then(function() {
       var csv = candidatesCsv();
       var punchedCtrl = waitFor('psnPunch', 15000);
