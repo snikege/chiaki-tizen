@@ -1328,6 +1328,8 @@ static void PsnWsListen(std::string token, std::string fqdn)
 	ws_status s = ws_connect(&cfg, &c);
 	if(s != WS_OK)
 	{
+		if(g_state)
+			g_state->psn_ws_running = false;
 		EmitEvent("psnWsClosed", std::string("\"reason\":\"") + ws_strerror(s) + "\"");
 		return;
 	}
@@ -1368,6 +1370,8 @@ static void PsnWsListen(std::string token, std::string fqdn)
 			g_state->psn_ws = nullptr;
 	}
 	ws_close(c);
+	if(g_state)
+		g_state->psn_ws_running = false;
 	EmitEvent("psnWsClosed", "\"reason\":\"" + close_reason + "\"");
 }
 
@@ -1379,6 +1383,10 @@ CT_EXPORT int ct_psn_ws_open(const char *token, const char *fqdn)
 	DispatchToWorker([t, f]() {
 		if(!g_state || g_state->psn_ws_running.load())
 			return;
+		// A previous listener may have ended from a peer/network error without
+		// an explicit close call. Reap its completed thread before reusing it.
+		if(g_state->psn_ws_thread.joinable())
+			g_state->psn_ws_thread.join();
 		g_state->psn_ws_running = true;
 		g_state->psn_ws_thread = std::thread(PsnWsListen, t, f);
 	});
