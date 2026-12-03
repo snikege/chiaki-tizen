@@ -2218,7 +2218,9 @@ function savePsnLogin() {
   if (saveButton) saveButton.disabled = true;
   setSettingsStatus('Saving PSN login...', '');
   reportDiag('psn-login', 'authorization-code exchange started');
-  window.ChiakiPSN.exchangeRedirect(redirect).then(function(result) {
+  Promise.resolve().then(function() {
+    return window.ChiakiPSN.exchangeRedirect(redirect);
+  }).then(function(result) {
     try {
       if (redirectEl) redirectEl.value = '';
       if (result && result.accountIdB64)
