@@ -1,0 +1,28 @@
+name: Build Android log receiver
+on:
+  push:
+    branches: [codex/android-log-receiver]
+    paths:
+      - 'android-log-receiver/**'
+      - '.github/workflows/build-android-log-receiver.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: android-log-receiver
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chiaki-log-receiver-apk
+          path: android-log-receiver/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
