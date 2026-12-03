@@ -1496,9 +1496,19 @@ CT_EXPORT int ct_psn_punch(const char *candidates_csv, int port_type /*0=ctrl,1=
 		ids.sid_local = (uint16_t)sid_local;
 		ids.sid_console = (uint16_t)sid_console;
 		size_t hl = sizeof(ids.hashed_id_local);
-		chiaki_base64_decode(hl_b64.c_str(), hl_b64.size(), ids.hashed_id_local, &hl);
+		if(chiaki_base64_decode(hl_b64.c_str(), hl_b64.size(), ids.hashed_id_local, &hl) != CHIAKI_ERR_SUCCESS
+			|| hl != sizeof(ids.hashed_id_local))
+		{
+			EmitEvent("psnPunch", "\"error\":\"invalid local hashed id\"");
+			return;
+		}
 		size_t hc = sizeof(ids.hashed_id_console);
-		chiaki_base64_decode(hc_b64.c_str(), hc_b64.size(), ids.hashed_id_console, &hc);
+		if(chiaki_base64_decode(hc_b64.c_str(), hc_b64.size(), ids.hashed_id_console, &hc) != CHIAKI_ERR_SUCCESS
+			|| hc != sizeof(ids.hashed_id_console))
+		{
+			EmitEvent("psnPunch", "\"error\":\"invalid console hashed id\"");
+			return;
+		}
 		int selected = -1;
 		punch_status s = punch_run(fd, cands.data(), cands.size(),
 			&ids, 500, 20, &selected);
