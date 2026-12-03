@@ -97,6 +97,18 @@ static void test_verify_accept(void)
 	const char *not101 =
 		"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
 	CHECK(ws_verify_accept(not101, key) == WS_ERR_HTTP, "rejects a non-101 status");
+
+	const char *status_prefix_attack =
+		"HTTP/1.1 1010 Not Switching Protocols\r\n"
+		"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n";
+	CHECK(ws_verify_accept(status_prefix_attack, key) == WS_ERR_HTTP,
+		"rejects status codes that only share the 101 prefix");
+
+	const char *accept_suffix =
+		"HTTP/1.1 101 Switching Protocols\r\n"
+		"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=attacker\r\n\r\n";
+	CHECK(ws_verify_accept(accept_suffix, key) == WS_ERR_ACCEPT,
+		"rejects trailing data after the exact Accept value");
 }
 
 static int test_live(const char *host, const char *port, const char *path)
