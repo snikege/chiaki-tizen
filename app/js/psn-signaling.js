@@ -758,13 +758,15 @@ function preparePsnConnection(consoleEntry) {
     .then(createSession)
     .then(function() {
       if (!state.wsFqdn) throw new Error('no push-WS FQDN from PSN');
+      var opened = waitFor('psnWsOpen', 15000);
       T.wsOpen(state.token, state.wsFqdn);
-      return waitFor('psnWsOpen', 15000);
+      return opened;
     })
     .then(startConsoleSession)
     .then(function() {
+      var gathered = waitFor('psnStun', 8000);
       T.stunGather(STUN_HOST, STUN_PORT);
-      return waitFor('psnStun', 8000);
+      return gathered;
     })
     .then(function(stun) {
       if (stun && stun.error) throw new Error(stun.error);
@@ -791,15 +793,17 @@ function preparePsnConnection(consoleEntry) {
     .then(function() { return waitFor('answer', 30000); })
     .then(function() {
       var csv = candidatesCsv();
+      var punchedCtrl = waitFor('psnPunch', 15000);
       T.punch(csv, 0, state.hashedLocalB64, state.hashedConsoleB64, state.sidLocal, state.sidConsole);
-      return waitFor('psnPunch', 15000);
+      return punchedCtrl;
     })
     .then(function(ctrl) {
       if (ctrl && ctrl.error) throw new Error(ctrl.error);
       state._ctrl = ctrl;
+      var punchedData = waitFor('psnPunch', 15000);
       T.punch(candidatesCsv(), 1, state.hashedLocalB64, state.hashedConsoleB64,
         state.sidLocal, state.sidConsole);
-      return waitFor('psnPunch', 15000);
+      return punchedData;
     })
     .then(function(data) {
       if (data && data.error) throw new Error(data.error);
