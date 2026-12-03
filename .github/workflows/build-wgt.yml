@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - codex/psn-transport-hardening
+      - codex/android-log-receiver
 
 jobs:
   build-wgt:
@@ -14,7 +14,7 @@ jobs:
       - name: Checkout Chiaki Tizen
         uses: actions/checkout@v4
         with:
-          ref: codex/psn-transport-hardening
+          ref: codex/android-log-receiver
           path: chiaki-tizen
 
       - name: Install build tools
