@@ -114,7 +114,9 @@ ws_status ws_verify_accept(const char *response, const char *sent_key)
 {
 	if(!response || !sent_key)
 		return WS_ERR_ARG;
-	if(strncmp(response, "HTTP/1.1 101", 12) != 0 && strncmp(response, "HTTP/1.0 101", 12) != 0)
+	if((strncmp(response, "HTTP/1.1 101", 12) != 0
+			&& strncmp(response, "HTTP/1.0 101", 12) != 0)
+		|| (response[12] != ' ' && response[12] != '\r' && response[12] != '\n'))
 		return WS_ERR_HTTP;
 
 	char expect[32];
@@ -455,8 +457,10 @@ ws_status ws_recv(ws_client *c, uint8_t *buf, size_t buf_size,
 
 		if(op == WS_OP_PING)
 		{
-			ws_send(c, WS_OP_PONG, payload, (size_t)plen);
+			ws_status pong = ws_send(c, WS_OP_PONG, payload, (size_t)plen);
 			free(payload);
+			if(pong != WS_OK)
+				return pong;
 			continue; // keep waiting for an application frame
 		}
 		if(op == WS_OP_PONG)
