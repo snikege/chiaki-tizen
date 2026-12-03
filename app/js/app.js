@@ -1714,14 +1714,23 @@ function findPsnDevices() {
   panel.textContent = 'Loading consoles linked to your PlayStation account…';
   window.ChiakiPSN.listRemotePlayDevices().then(function(devices) {
     panel.innerHTML = '';
+    var warnings = devices && devices.lookupWarnings ? devices.lookupWarnings : [];
     if (!devices || !devices.length) {
-      panel.textContent = 'No Remote Play-enabled PS4/PS5 was returned by PSN for this account.';
+      panel.textContent = warnings.length
+        ? ('PSN could not list consoles. ' + warnings.join(' | '))
+        : 'No Remote Play-enabled PS4/PS5 was returned by PSN for this account.';
       return;
     }
     var heading = document.createElement('p');
     heading.className = 'psn-device-heading';
     heading.textContent = 'Consoles linked to PSN — select one to pair remotely';
     panel.appendChild(heading);
+    if (warnings.length) {
+      var warning = document.createElement('p');
+      warning.className = 'status err';
+      warning.textContent = 'Some console types could not be checked: ' + warnings.join(' | ');
+      panel.appendChild(warning);
+    }
     devices.forEach(function(device) {
       var button = document.createElement('button');
       button.type = 'button';
