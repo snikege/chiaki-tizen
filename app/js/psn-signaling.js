@@ -477,9 +477,28 @@ function fetchDeviceList(platform) {
 
 function listRemotePlayDevices() {
   return ensureAccessToken().then(function() {
-    return Promise.all([fetchDeviceList('PS5'), fetchDeviceList('PS4')]);
+    // Sony may reject one platform's device-list query while accepting the
+    // other. Do not let a PS4 HTTP 400 hide a valid PS5 result (or vice versa).
+    return Promise.all([
+      fetchDeviceList('PS5').then(function(devices) {
+        return { devices: devices, error: null, platform: 'PS5' };
+      }).catch(function(error) {
+        return { devices: [], error: error, platform: 'PS5' };
+      }),
+      fetchDeviceList('PS4').then(function(devices) {
+        return { devices: devices, error: null, platform: 'PS4' };
+      }).catch(function(error) {
+        return { devices: [], error: error, platform: 'PS4' };
+      })
+    ]);
   }).then(function(results) {
-    return results[0].concat(results[1]);
+    var devices = results[0].devices.concat(results[1].devices);
+    devices.lookupWarnings = results.filter(function(result) {
+      return !!result.error;
+    }).map(function(result) {
+      return result.platform + ': ' + (result.error.message || 'lookup failed');
+    });
+    return devices;
   });
 }
 
