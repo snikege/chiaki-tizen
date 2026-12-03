@@ -142,7 +142,13 @@ ws_status ws_verify_accept(const char *response, const char *sent_key)
 		const char *val = response + i + nlen;
 		while(*val == ' ' || *val == '\t')
 			val++;
-		return (strncmp(val, expect, strlen(expect)) == 0) ? WS_OK : WS_ERR_ACCEPT;
+		size_t expect_len = strlen(expect);
+		if(strncmp(val, expect, expect_len) != 0)
+			return WS_ERR_ACCEPT;
+		val += expect_len;
+		while(*val == ' ' || *val == '\t')
+			val++;
+		return (*val == '\r' || *val == '\n') ? WS_OK : WS_ERR_ACCEPT;
 	}
 	return WS_ERR_ACCEPT;
 }
@@ -271,8 +277,21 @@ static ws_status do_ws_upgrade(ws_client *c, const ws_config *cfg)
 
 ws_status ws_connect(const ws_config *cfg, ws_client **out)
 {
-	if(!cfg || !cfg->host || !cfg->port || !cfg->path || !out)
+	if(!cfg || !cfg->host || !*cfg->host || !cfg->port || !*cfg->port
+		|| !cfg->path || cfg->path[0] != '/' || !out
+		|| cfg->n_headers < 0 || (cfg->n_headers && !cfg->headers))
 		return WS_ERR_ARG;
+	// Host and custom headers are interpolated into an HTTP request. Reject
+	// CR/LF to prevent an untrusted PSN response from injecting extra headers.
+	if(strchr(cfg->host, '\r') || strchr(cfg->host, '\n')
+		|| strchr(cfg->path, '\r') || strchr(cfg->path, '\n'))
+		return WS_ERR_ARG;
+	for(int i = 0; i < cfg->n_headers; i++)
+	{
+		if(!cfg->headers[i] || strchr(cfg->headers[i], '\r')
+			|| strchr(cfg->headers[i], '\n'))
+			return WS_ERR_ARG;
+	}
 
 	ws_client *c = calloc(1, sizeof(*c));
 	if(!c)
