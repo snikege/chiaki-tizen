@@ -2137,12 +2137,16 @@ function togglePsnLoginLink() {
 }
 
 function savePsnLogin() {
+  if (state.psnSettingsBusy) return;
   var redirectEl = document.getElementById('setting-psn-redirect');
   var redirect = redirectEl ? redirectEl.value.trim() : '';
   if (!window.ChiakiPSN || !window.ChiakiPSN.exchangeRedirect) {
     setSettingsStatus('PSN login is not available in this build.', 'err');
     return;
   }
+  state.psnSettingsBusy = true;
+  var saveButton = document.getElementById('btn-psn-save');
+  if (saveButton) saveButton.disabled = true;
   setSettingsStatus('Saving PSN login...', '');
   reportDiag('psn-login', 'authorization-code exchange started');
   window.ChiakiPSN.exchangeRedirect(redirect).then(function(result) {
@@ -2152,48 +2156,57 @@ function savePsnLogin() {
         localStorage.setItem(LOCAL_PAIRING_ACCOUNT_KEY, result.accountIdB64);
       schedulePersistentBackup();
       updatePsnStatusChip();
-      // Do not start a native STUN probe as a side effect of saving credentials.
-      // It is independent of login and has caused UI hangs on some TV builds.
       setTimeout(function() {
         try { populatePsnProfileSelect(); } catch (uiError) {}
       }, 0);
       reportDiag('psn-login', 'login saved');
       setSettingsStatus('PSN login saved: ' + currentPsnRemoteLabel(), 'ok');
     } catch (err) {
-      setSettingsStatus('Login saved, but the settings view could not refresh: ' +
+      reportDiag('psn-login', 'post-save UI error: ' + (err && err.message ? err.message : 'unknown'));
+      setSettingsStatus('Login saved, but settings could not refresh: ' +
         (err && err.message ? err.message : 'UI error'), 'err');
     }
   }).catch(function(err) {
+    reportDiag('psn-login', 'login failed: ' + (err && err.message ? err.message : 'unknown'));
     setSettingsStatus(err && err.message ? err.message : 'PSN login failed.', 'err');
+  }).then(function() {
+    state.psnSettingsBusy = false;
+    if (saveButton) saveButton.disabled = false;
   });
 }
 
 function clearPsnLogin() {
-  try {
-    if (window.ChiakiPSN && window.ChiakiPSN.clearTokens)
-      window.ChiakiPSN.clearTokens();
-    var helper = document.getElementById('psn-login-helper');
-    if (helper) helper.classList.add('hidden');
-    hidePsnLoginLink();
-    var redirectEl = document.getElementById('setting-psn-redirect');
-    if (redirectEl) redirectEl.value = '';
-    var tokenEl = document.getElementById('setting-psn-token');
-    if (tokenEl) tokenEl.value = '';
-    updatePsnStatusChip();
-    resetNatProbe();
-    schedulePersistentBackup();
-    setSettingsStatus(hasPsnRemoteLogin()
-      ? ('Active PSN login: ' + currentPsnRemoteLabel())
-      : 'PSN login cleared.', 'ok');
-    // Refresh the TV's custom select after the current remote-control event
-    // has unwound; rebuilding it inline can lock older Tizen WebViews.
-    setTimeout(function() {
-      try { populatePsnProfileSelect(); } catch (uiError) {}
-    }, 0);
-  } catch (err) {
-    setSettingsStatus('Could not clear PSN login: ' +
-      (err && err.message ? err.message : 'storage/UI error'), 'err');
-  }
+  if (state.psnSettingsBusy) return;
+  state.psnSettingsBusy = true;
+  var clearButton = document.getElementById('btn-psn-clear');
+  if (clearButton) clearButton.disabled = true;
+  setTimeout(function() {
+    try {
+      if (window.ChiakiPSN && window.ChiakiPSN.clearTokens)
+        window.ChiakiPSN.clearTokens();
+      var helper = document.getElementById('psn-login-helper');
+      if (helper) helper.classList.add('hidden');
+      hidePsnLoginLink();
+      var redirectEl = document.getElementById('setting-psn-redirect');
+      if (redirectEl) redirectEl.value = '';
+      var tokenEl = document.getElementById('setting-psn-token');
+      if (tokenEl) tokenEl.value = '';
+      updatePsnStatusChip();
+      resetNatProbe();
+      schedulePersistentBackup();
+      setSettingsStatus(hasPsnRemoteLogin()
+        ? ('Active PSN login: ' + currentPsnRemoteLabel())
+        : 'PSN login cleared.', 'ok');
+      setTimeout(function() {
+        try { populatePsnProfileSelect(); } catch (uiError) {}
+      }, 0);
+    } catch (err) {
+      setSettingsStatus('Could not clear PSN login: ' +
+        (err && err.message ? err.message : 'storage/UI error'), 'err');
+    }
+    state.psnSettingsBusy = false;
+    if (clearButton) clearButton.disabled = false;
+  }, 0);
 }
 
 function saveSettings() {
