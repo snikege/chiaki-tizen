@@ -1339,17 +1339,26 @@ static void PsnWsListen(std::string token, std::string fqdn)
 	while(g_state && g_state->psn_ws_running.load())
 	{
 		ws_status r = ws_recv(c, buf.data(), buf.size(), &opcode, &n);
+	std::string close_reason = "ended";
+	while(g_state && g_state->psn_ws_running.load())
+	{
+		ws_status r = ws_recv(c, buf.data(), buf.size(), &opcode, &n);
 		if(r == WS_ERR_CLOSED)
 			break;
 		if(r != WS_OK)
-			continue;
+		{
+			// A failed read is terminal for this stream. Retrying immediately
+			// used to spin a worker at 100% CPU on persistent I/O/TLS errors.
+			close_reason = ws_strerror(r);
+			break;
+		}
 		if(opcode == WS_OP_TEXT || opcode == WS_OP_BIN)
 			EmitEvent("psnNotification", "\"data\":\"" + b64(buf.data(), n) + "\"");
 	}
 	ws_close(c);
 	if(g_state)
 		g_state->psn_ws = nullptr;
-	EmitEvent("psnWsClosed", "\"reason\":\"ended\"");
+	EmitEvent("psnWsClosed", "\"reason\":\"" + close_reason + "\"");
 }
 
 // Open the authenticated push WebSocket (JS cannot set the required headers).
