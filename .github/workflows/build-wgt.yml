@@ -1,0 +1,61 @@
+name: Build Samsung TV WGT
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - codex/psn-transport-hardening
+
+jobs:
+  build-wgt:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Chiaki Tizen
+        uses: actions/checkout@v4
+        with:
+          ref: codex/psn-transport-hardening
+          path: chiaki-tizen
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build git zip unzip python3
+
+      - name: Checkout chiaki-ng and required submodules
+        run: |
+          git clone --recurse-submodules --depth 1 https://github.com/streetpea/chiaki-ng.git chiaki-ng
+
+      - name: Download Samsung Emscripten SDK
+        run: |
+          curl -fL --retry 4 --retry-delay 3 \
+            https://developer.samsung.com/smarttv/file/a5013a65-af11-4b59-844f-2d34f14d19a9 \
+            -o /tmp/emscripten-samsung.zip
+          unzip -q /tmp/emscripten-samsung.zip -d "$HOME"
+          cd "$HOME/emscripten-release-bundle/emsdk"
+          ./emsdk activate latest-fastcomp
+
+      - name: Build unsigned WGT
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$HOME/emscripten-release-bundle/emsdk/emsdk_env.sh"
+          # The bundled legacy Tizen ports still reference an obsolete OpenSSL URL.
+          for f in "$EMSDK/fastcomp/emscripten/tools/ports/tizen/ssl.py" "$EMSDK/fastcomp/emscripten/tools/ports/tizen/crypto.py"; do
+            if [ -f "$f" ]; then
+              sed -i 's|https://www.openssl.org/source/old/1.1.1/openssl-|https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_1d/openssl-|g' "$f"
+            fi
+          done
+          cd "$GITHUB_WORKSPACE/chiaki-tizen"
+          CHIAKI_NG_ROOT="$GITHUB_WORKSPACE/chiaki-ng" ./build.sh all
+          test -s dist/chiaki-tizen-unsigned.wgt
+          unzip -t dist/chiaki-tizen-unsigned.wgt
+          sha256sum dist/chiaki-tizen-unsigned.wgt
+
+      - name: Upload unsigned WGT
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiaki-tizen-unsigned-wgt
+          path: chiaki-tizen/dist/chiaki-tizen-unsigned.wgt
+          if-no-files-found: error
+          retention-days: 30
