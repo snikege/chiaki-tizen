@@ -96,8 +96,9 @@ size_t ws_build_header(uint8_t *hdr, int opcode, size_t payload_len,
 	else
 	{
 		hdr[i++] = 0x80 | 127;
+		uint64_t payload_len64 = (uint64_t)payload_len;
 		for(int s = 56; s >= 0; s -= 8)
-			hdr[i++] = (uint8_t)((payload_len >> s) & 0xff);
+			hdr[i++] = (uint8_t)((payload_len64 >> s) & 0xff);
 	}
 	memcpy(hdr + i, mask, 4);
 	i += 4;
