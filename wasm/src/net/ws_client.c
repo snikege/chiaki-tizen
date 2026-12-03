@@ -313,10 +313,10 @@ ws_status ws_connect(const ws_config *cfg, ws_client **out)
 		(const unsigned char *)pers, sizeof(pers) - 1) != 0)
 		goto fail;
 
-	// NOTE (Tizen): mbedtls_net_connect uses POSIX sockets. On the Tizen target
-	// the raw TCP is created via the Tizen Sockets Extension instead; swap this
-	// call + mbedtls_ssl_set_bio for a BIO backed by that fd. The TLS/WS logic
-	// below is unchanged. Kept as net layer here so the spike runs natively.
+	// mbedtls_net_connect uses the libc socket API. In the packaged Tizen
+	// runtime, the prepended host-binding shim maps Emscripten's socket imports
+	// to Samsung's SocketsHostBindings, so this path uses the TV socket
+	// extension without a second, incompatible BIO implementation.
 	if(mbedtls_net_connect(&c->net, cfg->host, cfg->port, MBEDTLS_NET_PROTO_TCP) != 0)
 	{
 		status = WS_ERR_TCP;
