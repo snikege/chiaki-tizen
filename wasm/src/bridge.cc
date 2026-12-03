@@ -959,6 +959,16 @@ namespace
 	int bitrate_kbps, int codec_value,
 	ChiakiHolepunchSession holepunch)
 {
+	// Until chiaki_session_init succeeds, this function owns the adapter. On
+	// successful init the ChiakiSession takes ownership and its fini path frees
+	// it, including when chiaki_session_start subsequently fails.
+	auto cleanup_holepunch = [&]() {
+		if(holepunch)
+		{
+			chiaki_holepunch_session_fini(holepunch);
+			holepunch = nullptr;
+		}
+	};
 	// HEVC is PS5-only; never request it for a PS4 even if stale settings ask.
 	ChiakiCodec requested_codec = CHIAKI_CODEC_H264;
 	if(ps5 != 0)
@@ -973,6 +983,7 @@ namespace
 	bool want_hdr = requested_codec == CHIAKI_CODEC_H265_HDR;
 	if(!g_state || g_state->session_active)
 	{
+		cleanup_holepunch();
 		EmitEvent("quit", "\"reason\":\"internal error (bad state)\",\"isError\":true");
 		return;
 	}
@@ -999,6 +1010,7 @@ namespace
 	if(chiaki_base64_decode(regist_key_b64, strlen(regist_key_b64),
 		reinterpret_cast<uint8_t *>(connect_info.regist_key), &key_size) != CHIAKI_ERR_SUCCESS)
 	{
+		cleanup_holepunch();
 		EmitEvent("quit", "\"reason\":\"bad regist key\",\"isError\":true");
 		return;
 	}
@@ -1007,6 +1019,7 @@ namespace
 		connect_info.morning, &morning_size) != CHIAKI_ERR_SUCCESS
 		|| morning_size != sizeof(connect_info.morning))
 	{
+		cleanup_holepunch();
 		EmitEvent("quit", "\"reason\":\"bad rp key\",\"isError\":true");
 		return;
 	}
@@ -1045,6 +1058,7 @@ namespace
 	if(!g_state->player->Start(video_cfg, chiaki_tizen::AudioConfig{}))
 	{
 		g_state->player.reset();
+		cleanup_holepunch();
 		EmitEvent("quit", "\"reason\":\"video player failed to start\",\"isError\":true");
 		return;
 	}
@@ -1052,6 +1066,7 @@ namespace
 	ChiakiErrorCode err = chiaki_session_init(&g_state->session, &connect_info, &g_state->log);
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
+		cleanup_holepunch();
 		CHIAKI_LOGE(&g_state->log, "session init failed: %s", chiaki_error_string(err));
 		g_state->player.reset();
 		EmitEvent("quit", "\"reason\":\"session init failed\",\"isError\":true");
@@ -1125,6 +1140,8 @@ namespace
 			ctrl_fd, data_fd, ps_ip ? ps_ip : "", (uint16_t)ps_ctrl_port, &rinfo);
 		if(!hp)
 		{
+			if(ctrl_fd >= 0) close(ctrl_fd);
+			if(data_fd >= 0 && data_fd != ctrl_fd) close(data_fd);
 			EmitEvent("autoRegistFinished", "\"success\":false,\"error\":\"holepunch bridge alloc failed\"");
 			return;
 		}
@@ -1224,6 +1241,8 @@ CT_EXPORT int ct_session_start_remote(int ps5,
 			ctrl_fd, data_fd, ip.c_str(), (uint16_t)ps_ctrl_port, &rinfo);
 		if(!hp)
 		{
+			if(ctrl_fd >= 0) close(ctrl_fd);
+			if(data_fd >= 0 && data_fd != ctrl_fd) close(data_fd);
 			EmitEvent("quit", "\"reason\":\"holepunch bridge alloc failed\",\"isError\":true");
 			return;
 		}
