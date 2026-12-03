@@ -178,14 +178,14 @@ function saveOnlineId(json) {
 }
 
 function tokenPost(body) {
-  return fetch(PSN.tokenUrl, {
+  return fetchWithTimeout(PSN.tokenUrl, {
     method: 'POST',
     headers: {
       Authorization: basicAuthHeader(),
       'Content-Type': 'application/x-www-form-urlencoded'
     },
     body: formEncode(body)
-  }).then(function(r) {
+  }, 20000).then(function(r) {
     if (!r.ok) throw new Error('PSN token request failed: ' + r.status);
     return r.json();
   }).then(saveTokenBundle);
@@ -226,12 +226,12 @@ function ensureAccessToken() {
 }
 
 function fetchAccountId(accessToken) {
-  return fetch(PSN.tokenUrl + '/' + encodeURIComponent(accessToken), {
+  return fetchWithTimeout(PSN.tokenUrl + '/' + encodeURIComponent(accessToken), {
     headers: {
       Authorization: basicAuthHeader(),
       Accept: 'application/json'
     }
-  }).then(function(r) {
+  }, 20000).then(function(r) {
     if (!r.ok) throw new Error('PSN account request failed: ' + r.status);
     return r.json();
   }).then(function(json) {
@@ -433,6 +433,29 @@ function authHeaders(extra) {
   return h;
 }
 
+function fetchWithTimeout(url, options, timeoutMs) {
+  var timeout = timeoutMs || 20000;
+  return new Promise(function(resolve, reject) {
+    var settled = false;
+    var timer = setTimeout(function() {
+      if (settled) return;
+      settled = true;
+      reject(new Error('request timed out after ' + timeout + ' ms'));
+    }, timeout);
+    fetch(url, options).then(function(response) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(response);
+    }, function(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+}
+
 function normName(s) {
   return String(s || '').trim().toLowerCase();
 }
@@ -531,17 +554,17 @@ function ensureConsoleDuid(consoleEntry) {
 
 // --- REST -------------------------------------------------------------------
 function getJson(url) {
-  return fetch(url, { headers: authHeaders() }).then(function(r) {
+  return fetchWithTimeout(url, { headers: authHeaders() }, 20000).then(function(r) {
     if (!r.ok) throw new Error('GET ' + url + ' -> ' + r.status);
     return r.json();
   });
 }
 function postJson(url, body) {
-  return fetch(url, {
+  return fetchWithTimeout(url, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body)
-  }).then(function(r) {
+  }, 20000).then(function(r) {
     if (!r.ok) throw new Error('POST ' + url + ' -> ' + r.status);
     return r.status === 204 ? {} : r.json();
   });
