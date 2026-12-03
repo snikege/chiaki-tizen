@@ -527,23 +527,32 @@ function postJson(url, body) {
 }
 
 // 1. Create a remote play session and learn the push-WS FQDN.
+function fetchPushFqdn() {
+  return getJson(PSN.wsFqdn).then(function(fqdnRes) {
+    state.wsFqdn = fqdnRes && (fqdnRes.fqdn || fqdnRes.data && fqdnRes.data.fqdn);
+    if (!state.wsFqdn) throw new Error('PSN push server response did not contain an FQDN');
+    // Sony may return a URL-like value in some API variants; ws_client expects
+    // only a DNS hostname, never a scheme, path, or port.
+    state.wsFqdn = String(state.wsFqdn).replace(/^wss?:\\/\\//i, '').split('/')[0].split(':')[0];
+    if (!state.wsFqdn) throw new Error('invalid PSN push server hostname');
+    return state.wsFqdn;
+  });
+}
+
 function createSession() {
   state.phase = 'creating';
-  // PSN pushContextId is a UUID. Generate RFC 4122 version 4 bytes with
-  // the platform CSPRNG instead of the previous short hex token.
+  // The push channel must be open before creating the session; Sony emits
+  // the session-created/member-joined notifications on that channel.
   var pushCtxId = cryptoRandomUuid();
   var body = { remotePlaySessions: [ { members: [ {
     accountId: 'me', deviceUniqueId: 'me', platform: 'me',
     pushContexts: [ { pushContextId: pushCtxId } ]
   } ] } ] };
   return postJson(PSN.sessionCreate, body).then(function(res) {
-    // TODO: extract sessionId from res (shape per holepunch.c parsing)
-    state.sessionId = res && res.remotePlaySessions && res.remotePlaySessions[0]
-      ? res.remotePlaySessions[0].sessionId : null;
-    return getJson(PSN.wsFqdn);
-  }).then(function(fqdnRes) {
-    state.wsFqdn = fqdnRes && (fqdnRes.fqdn || fqdnRes.data && fqdnRes.data.fqdn);
-    return state.wsFqdn;
+    var sessions = res && res.remotePlaySessions;
+    state.sessionId = sessions && sessions[0] && sessions[0].sessionId || null;
+    if (!state.sessionId) throw new Error('PSN create-session response did not include a sessionId');
+    return state.sessionId;
   });
 }
 
@@ -761,16 +770,16 @@ function preparePsnConnection(consoleEntry) {
   return ensureAccessToken()
     .then(function() { return ensureConsoleDuid(consoleEntry); })
     .then(function(duid) { state.console.duid = duid; })
-    .then(createSession)
+    .then(fetchPushFqdn)
     .then(function() {
-      if (!state.wsFqdn) throw new Error('no push-WS FQDN from PSN');
       var opened = waitFor('psnWsOpen', 15000);
       T.wsOpen(state.token, state.wsFqdn);
       return opened;
     })
+    .then(createSession)
     .then(startConsoleSession)
     .then(function() {
-      var gathered = waitFor('psnStun', 8000);
+      var gathered = waitFor('psnStun', 12000);
       T.stunGather(STUN_HOST, STUN_PORT);
       return gathered;
     })
