@@ -2525,7 +2525,7 @@ function uploadDebugReportToDrive(report, status) {
     return;
   }
   try { localStorage.setItem(DRIVE_LOG_URL_KEY, url); } catch (e) {}
-  status.textContent = 'Uploading diagnostic report to Google Drive...';
+  status.textContent = 'Sending diagnostic report to Android phone...';
   status.className = 'status';
   fetch(url, {
     method: 'POST',
@@ -2537,7 +2537,7 @@ function uploadDebugReportToDrive(report, status) {
     status.textContent = 'Upload sent to Google Drive. Check the Chiaki-TV log file in Drive.';
     status.className = 'status ok';
   }).catch(function(err) {
-    status.textContent = 'Drive upload failed: ' + (err && err.message ? err.message : 'network error');
+    status.textContent = 'Phone transfer failed: ' + (err && err.message ? err.message : 'network error');
     status.className = 'status err';
   });
 }
