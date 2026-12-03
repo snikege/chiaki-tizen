@@ -178,6 +178,7 @@ function saveOnlineId(json, deferProfileSave) {
 }
 
 function tokenPost(body) {
+  if (window.__ctReport) window.__ctReport('psn-auth', body.grant_type === 'authorization_code' ? 'token exchange request started' : 'refresh-token request started');
   return fetchWithTimeout(PSN.tokenUrl, {
     method: 'POST',
     headers: {
@@ -189,7 +190,11 @@ function tokenPost(body) {
     if (!r.ok) throw new Error('PSN token request failed: ' + r.status);
     return r.json();
   }).then(function(json) {
+    if (window.__ctReport) window.__ctReport('psn-auth', 'token response received');
     return saveTokenBundle(json, body.grant_type === 'authorization_code');
+  }).catch(function(err) {
+    if (window.__ctReport) window.__ctReport('psn-auth', 'token request failed: ' + (err && err.message ? err.message : 'unknown'));
+    throw err;
   });
 }
 
@@ -228,6 +233,7 @@ function ensureAccessToken() {
 }
 
 function fetchAccountId(accessToken) {
+  if (window.__ctReport) window.__ctReport('psn-auth', 'account lookup started');
   return fetchWithTimeout(PSN.tokenUrl + '/' + encodeURIComponent(accessToken), {
     headers: {
       Authorization: basicAuthHeader(),
@@ -240,7 +246,11 @@ function fetchAccountId(accessToken) {
     saveOnlineId(json, true);
     var b64 = saveAccountIds(json && json.user_id, true);
     saveCurrentProfile();
+    if (window.__ctReport) window.__ctReport('psn-auth', 'account profile stored');
     return b64;
+  }).catch(function(err) {
+    if (window.__ctReport) window.__ctReport('psn-auth', 'account lookup failed: ' + (err && err.message ? err.message : 'unknown'));
+    throw err;
   });
 }
 
