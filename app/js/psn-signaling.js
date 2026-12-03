@@ -475,6 +475,14 @@ function fetchDeviceList(platform) {
   });
 }
 
+function listRemotePlayDevices() {
+  return ensureAccessToken().then(function() {
+    return Promise.all([fetchDeviceList('PS5'), fetchDeviceList('PS4')]);
+  }).then(function(results) {
+    return results[0].concat(results[1]);
+  });
+}
+
 function chooseDevice(devices, consoleEntry) {
   if (!devices.length) return null;
   var wantedDuid = String(consoleEntry.duid || '').toLowerCase();
@@ -910,6 +918,7 @@ window.ChiakiPSN = {
   ensureAccessToken: ensureAccessToken,
   connectRemote: connectRemote,
   autoRegister: autoRegister,
+  listRemotePlayDevices: listRemotePlayDevices,
   onNotification: onNotification,
   onTransportEvent: onTransportEvent,
   state: state
