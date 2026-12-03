@@ -2107,36 +2107,53 @@ function savePsnLogin() {
   }
   setSettingsStatus('Saving PSN login...', '');
   window.ChiakiPSN.exchangeRedirect(redirect).then(function(result) {
-    if (redirectEl) redirectEl.value = '';
-    populatePsnProfileSelect();
-    if (result && result.accountIdB64)
-      localStorage.setItem(LOCAL_PAIRING_ACCOUNT_KEY, result.accountIdB64);
-    schedulePersistentBackup();
-    updatePsnStatusChip();
-    startNatProbe(true);
-    setSettingsStatus('PSN login saved: ' + currentPsnRemoteLabel(), 'ok');
+    try {
+      if (redirectEl) redirectEl.value = '';
+      if (result && result.accountIdB64)
+        localStorage.setItem(LOCAL_PAIRING_ACCOUNT_KEY, result.accountIdB64);
+      schedulePersistentBackup();
+      updatePsnStatusChip();
+      // Do not start a native STUN probe as a side effect of saving credentials.
+      // It is independent of login and has caused UI hangs on some TV builds.
+      setTimeout(function() {
+        try { populatePsnProfileSelect(); } catch (uiError) {}
+      }, 0);
+      setSettingsStatus('PSN login saved: ' + currentPsnRemoteLabel(), 'ok');
+    } catch (err) {
+      setSettingsStatus('Login saved, but the settings view could not refresh: ' +
+        (err && err.message ? err.message : 'UI error'), 'err');
+    }
   }).catch(function(err) {
     setSettingsStatus(err && err.message ? err.message : 'PSN login failed.', 'err');
   });
 }
 
 function clearPsnLogin() {
-  if (window.ChiakiPSN && window.ChiakiPSN.clearTokens)
-    window.ChiakiPSN.clearTokens();
-  populatePsnProfileSelect();
-  var helper = document.getElementById('psn-login-helper');
-  if (helper) helper.classList.add('hidden');
-  hidePsnLoginLink();
-  var redirectEl = document.getElementById('setting-psn-redirect');
-  if (redirectEl) redirectEl.value = '';
-  var tokenEl = document.getElementById('setting-psn-token');
-  if (tokenEl) tokenEl.value = '';
-  updatePsnStatusChip();
-  resetNatProbe();
-  schedulePersistentBackup();
-  setSettingsStatus(hasPsnRemoteLogin()
-    ? ('Active PSN login: ' + currentPsnRemoteLabel())
-    : 'PSN login cleared.', 'ok');
+  try {
+    if (window.ChiakiPSN && window.ChiakiPSN.clearTokens)
+      window.ChiakiPSN.clearTokens();
+    var helper = document.getElementById('psn-login-helper');
+    if (helper) helper.classList.add('hidden');
+    hidePsnLoginLink();
+    var redirectEl = document.getElementById('setting-psn-redirect');
+    if (redirectEl) redirectEl.value = '';
+    var tokenEl = document.getElementById('setting-psn-token');
+    if (tokenEl) tokenEl.value = '';
+    updatePsnStatusChip();
+    resetNatProbe();
+    schedulePersistentBackup();
+    setSettingsStatus(hasPsnRemoteLogin()
+      ? ('Active PSN login: ' + currentPsnRemoteLabel())
+      : 'PSN login cleared.', 'ok');
+    // Refresh the TV's custom select after the current remote-control event
+    // has unwound; rebuilding it inline can lock older Tizen WebViews.
+    setTimeout(function() {
+      try { populatePsnProfileSelect(); } catch (uiError) {}
+    }, 0);
+  } catch (err) {
+    setSettingsStatus('Could not clear PSN login: ' +
+      (err && err.message ? err.message : 'storage/UI error'), 'err');
+  }
 }
 
 function saveSettings() {
