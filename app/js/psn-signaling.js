@@ -146,7 +146,7 @@ function parseRedirectCode(input) {
   throw new Error('could not find code in redirect URL');
 }
 
-function saveTokenBundle(json) {
+function saveTokenBundle(json, deferProfileSave) {
   if (!json || !json.access_token)
     throw new Error('PSN token response did not include an access token');
   saveToken(json.access_token);
@@ -159,7 +159,7 @@ function saveTokenBundle(json) {
   return json.access_token;
 }
 
-function saveAccountIds(decimal) {
+function saveAccountIds(decimal, deferProfileSave) {
   decimal = String(decimal || '').replace(/\D/g, '');
   if (!decimal) return '';
   var b64 = decimalAccountIdToBase64(decimal);
@@ -170,7 +170,7 @@ function saveAccountIds(decimal) {
   return b64;
 }
 
-function saveOnlineId(json) {
+function saveOnlineId(json, deferProfileSave) {
   var onlineId = json && (json.online_id || json.onlineId || json.account_name || json.accountName);
   if (onlineId)
     localStorage.setItem('psnRemoteOnlineId', String(onlineId));
@@ -188,7 +188,7 @@ function tokenPost(body) {
   }, 20000).then(function(r) {
     if (!r.ok) throw new Error('PSN token request failed: ' + r.status);
     return r.json();
-  }).then(saveTokenBundle);
+  }).then(function(json) {\n    return saveTokenBundle(json, body.grant_type === 'authorization_code');\n  });
 }
 
 function exchangeRedirect(input) {
