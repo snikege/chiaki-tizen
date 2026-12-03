@@ -906,7 +906,7 @@ function cryptoRandomHexFromBytes(bytes) {
 // arrives base64-encoded in ev.data.
 function onTransportEvent(ev) {
   switch (ev.type) {
-    case 'psnWsOpen': setPhase('push-connected'); resolveWaiter('psnWsOpen', ev); break;
+    case 'psnWsOpen':\n      if (window.__ctReport) window.__ctReport('psn-ws', 'open');\n      setPhase('push-connected'); resolveWaiter('psnWsOpen', ev); break;
     case 'psnWsClosed':
       if (state.phase !== 'starting') {
         setPhase('push-closed');
