@@ -763,18 +763,21 @@ function preparePsnConnection(consoleEntry) {
   resetRegistData();
   var T = window.ChiakiTizen.psnTransport;
 
+  setPhase('checking-psn-account');
   return ensureAccessToken()
-    .then(function() { return ensureConsoleDuid(consoleEntry); })
-    .then(function(duid) { state.console.duid = duid; })
+    .then(function() { setPhase('matching-console'); return ensureConsoleDuid(consoleEntry); })
+    .then(function(duid) { state.console.duid = duid; setPhase('finding-push-server'); })
     .then(fetchPushFqdn)
     .then(function() {
+      setPhase('connecting-push');
       var opened = waitFor('psnWsOpen', 15000);
       T.wsOpen(state.token, state.wsFqdn);
       return opened;
     })
-    .then(createSession)
-    .then(startConsoleSession)
+    .then(function() { setPhase('creating-session'); return createSession(); })
+    .then(function() { setPhase('waking-ps5'); return startConsoleSession(); })
     .then(function() {
+      setPhase('checking-network');
       var gathered = waitFor('psnStun', 12000);
       T.stunGather(STUN_HOST, STUN_PORT);
       return gathered;
@@ -795,15 +798,19 @@ function preparePsnConnection(consoleEntry) {
         state.localRegistIp = stun.ip;
         state.localCandidates.push({ type: 'STATIC', ip: stun.ip, port: stun.port });
       }
-      return state.customData1B64 || waitFor('customData1', 30000);
+      if (state.customData1B64) return state.customData1B64;
+      setPhase('waiting-ps5-registration-data');
+      return waitFor('customData1', 30000);
     })
     .then(function() {
       // Install the waiter first: the console can answer immediately after
       // the REST request reaches Sony and its push notification is delivered.
+      setPhase('waiting-ps5-answer');
       var answer = waitFor('answer', 30000);
       return sendOffer().then(function() { return answer; });
     })
     .then(function() {
+      setPhase('opening-control-channel');
       var csv = candidatesCsv();
       var punchedCtrl = waitFor('psnPunch', 15000);
       T.punch(csv, 0, state.hashedLocalB64, state.hashedConsoleB64, state.sidLocal, state.sidConsole);
@@ -812,6 +819,7 @@ function preparePsnConnection(consoleEntry) {
     .then(function(ctrl) {
       if (ctrl && ctrl.error) throw new Error(ctrl.error);
       state._ctrl = ctrl;
+      setPhase('opening-video-channel');
       var punchedData = waitFor('psnPunch', 15000);
       T.punch(candidatesCsv(), 1, state.hashedLocalB64, state.hashedConsoleB64,
         state.sidLocal, state.sidConsole);
