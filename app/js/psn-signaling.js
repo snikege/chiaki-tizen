@@ -926,10 +926,14 @@ function cryptoRandomHexFromBytes(bytes) {
 // arrives base64-encoded in ev.data.
 function onTransportEvent(ev) {
   switch (ev.type) {
+    case 'psnWsConnecting':
+      if (window.__ctReport) window.__ctReport('psn-ws', 'connecting to ' + (ev.host || 'Sony push server') + ':' + (ev.port || 443));
+      setPhase('connecting-push'); break;
     case 'psnWsOpen':
       if (window.__ctReport) window.__ctReport('psn-ws', 'open');
       setPhase('push-connected'); resolveWaiter('psnWsOpen', ev); break;
     case 'psnWsClosed':
+      if (window.__ctReport) window.__ctReport('psn-ws', 'closed: ' + (ev.reason || 'no reason supplied'));
       if (state.phase !== 'starting') {
         setPhase('push-closed');
         var wsError = new Error(ev.reason || 'PSN push WebSocket closed');
