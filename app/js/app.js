@@ -129,7 +129,8 @@ var state = {
   streamMilestones: {},
   streamIssues: [],
   streamSummary: null,
-  remoteButtons: 0       // buttons held via TV remote during stream
+  remoteButtons: 0,      // buttons held via TV remote during stream
+  psnSettingsBusy: false
 };
 
 applyAutoPerformanceUi();
@@ -2143,6 +2144,7 @@ function savePsnLogin() {
     return;
   }
   setSettingsStatus('Saving PSN login...', '');
+  reportDiag('psn-login', 'authorization-code exchange started');
   window.ChiakiPSN.exchangeRedirect(redirect).then(function(result) {
     try {
       if (redirectEl) redirectEl.value = '';
@@ -2155,6 +2157,7 @@ function savePsnLogin() {
       setTimeout(function() {
         try { populatePsnProfileSelect(); } catch (uiError) {}
       }, 0);
+      reportDiag('psn-login', 'login saved');
       setSettingsStatus('PSN login saved: ' + currentPsnRemoteLabel(), 'ok');
     } catch (err) {
       setSettingsStatus('Login saved, but the settings view could not refresh: ' +
