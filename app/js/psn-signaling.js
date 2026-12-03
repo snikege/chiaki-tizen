@@ -575,10 +575,13 @@ function startConsoleSession() {
 function buildConnRequest() {
   var candidates = state.localCandidates.map(function(c) {
     return {
-      type: c.type || 'STATIC',
-      addr: c.ip, mappedAddr: c.ip,
-      port: c.localPort || c.port,
-      mappedPort: c.mappedPort || c.port
+      // Chiaki's PSN parser accepts LOCAL/STATIC candidate types. The
+      // STUN mapping is advertised as a STATIC public endpoint; mappedAddr
+      // and mappedPort are zero when no separate mapped endpoint is supplied.
+      type: 'STATIC',
+      addr: c.ip, mappedAddr: '0.0.0.0',
+      port: c.port,
+      mappedPort: 0
     };
   });
   return {
@@ -587,7 +590,7 @@ function buildConnRequest() {
     skey: ZERO_SKEY_B64,            // chiaki zeroes skey in the offer
     natType: 2,
     candidate: candidates,
-    defaultRouteMacAddr: '00:00:00:00:00:00',
+    defaultRouteMacAddr: '',
     localPeerAddr: { accountId: String(state.accountId || 0), platform: 'REMOTE_PLAY' },
     localHashedId: state.hashedLocalB64
   };
@@ -762,8 +765,7 @@ function preparePsnConnection(consoleEntry) {
             type: 'STATIC',
             ip: c.ip,
             port: c.port,
-            mappedPort: c.port,
-            localPort: c.localPort || c.port
+            localPort: c.localPort || 0
           };
         });
       else if (stun && stun.ip) {
