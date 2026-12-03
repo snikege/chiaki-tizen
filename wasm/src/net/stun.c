@@ -82,7 +82,7 @@ stun_status stun_parse_response(const uint8_t *resp, size_t len,
 	const uint8_t txid[STUN_TXID_SIZE],
 	char *ip_out, size_t ip_size, uint16_t *port_out)
 {
-	if(!resp || !ip_out || !port_out || len < STUN_HEADER_SIZE)
+	if(!resp || !txid || !ip_out || !ip_size || !port_out || len < STUN_HEADER_SIZE)
 		return STUN_ERR_ARG;
 	if(get_u16(resp + 0) != STUN_BINDING_RESPONSE)
 		return STUN_ERR_PARSE;
@@ -102,8 +102,11 @@ stun_status stun_parse_response(const uint8_t *resp, size_t len,
 		uint16_t atype = get_u16(p);
 		uint16_t alen = get_u16(p + 2);
 		const uint8_t *val = p + 4;
-		if(val + alen > end)
-			break;
+		if((size_t)(end - val) < (size_t)alen)
+			return STUN_ERR_PARSE;
+		size_t padded = ((size_t)alen + 3u) & ~(size_t)3u;
+		if((size_t)(end - val) < padded)
+			return STUN_ERR_PARSE;
 
 		if((atype == STUN_ATTR_XOR_MAPPED_ADDR || atype == STUN_ATTR_MAPPED_ADDR) && alen >= 8)
 		{
@@ -126,8 +129,7 @@ stun_status stun_parse_response(const uint8_t *resp, size_t len,
 				return STUN_OK;
 			}
 		}
-		// attributes are padded to 4-byte boundaries
-		uint16_t padded = (uint16_t)((alen + 3) & ~3u);
+		// Attributes are padded to 4-byte boundaries (validated above).
 		p = val + padded;
 	}
 	return STUN_ERR_NO_MAPPING;
