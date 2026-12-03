@@ -72,6 +72,21 @@ lines 808-809, 1499-1500, 2498).
   CTRL/DATA UDP sockets, advertises those exact STUN mappings, and
   `ct_psn_punch` reuses the retained sockets for candidate checks.
 
+## Transport hardening in the current work branch
+
+The branch `codex/psn-transport-hardening` adds defensive checks around the
+UDP punch request IDs and decoded signaling hashes, bounds and validates
+incoming WebSocket frames, fixes event-waiter ordering in the JS flow, opens
+the push channel before creating the PSN session, and interrupts/joins the
+WebSocket listener cleanly on close. It also adds a native GitHub Actions
+workflow for the standalone WebSocket, STUN, punch, and JS syntax tests.
+
+These changes have been committed but are **not yet validated by a successful
+CI run or a Samsung TV build**. In particular, WebSocket certificate
+verification is still disabled because the app does not yet package a verified
+CA trust bundle. Do not treat the current PSN transport as safe for untrusted
+networks until peer verification is enabled.
+
 ## Remaining (on-device / known refinements)
 
 1. **On-device bring-up** — the only place PSN auth, the Tizen socket extension
