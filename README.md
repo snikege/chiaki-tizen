@@ -156,13 +156,16 @@ Home is a reserved system key). If you use this path, just avoid the PS button.
 
 ## Known gaps / next steps
 
-- **PSN remote connection is experimental** — the major pieces are wired:
-  OAuth/token storage, device lookup, PSN REST signaling, authenticated push
-  WebSocket, STUN, UDP candidate checks, the holepunch adapter, and
-  `ct_session_start_remote(...)`. The remaining work is on-device bring-up:
-  validating Sony's current response shapes, Tizen DNS/TLS/socket behavior,
-  source-port preservation, and a real PS5/PS4 handshake across networks. See
-  `docs/remote-play-integration-status.md` for the current ledger.
+- **PSN remote connection is experimental and not yet security-complete**.
+  The major pieces are wired: OAuth/token storage, device lookup, PSN REST
+  signaling, authenticated push WebSocket, STUN, UDP candidate checks, the
+  hole-punch adapter, and `ct_session_start_remote(...)`. The WebSocket TLS
+  client currently has peer verification disabled because a verified CA bundle
+  has not yet been packaged; do not treat PSN remote-play credentials as
+  protected against an active network attacker until that is fixed. Remaining
+  work includes validating Sony's current response shapes, Tizen DNS/TLS/socket
+  behavior, source-port preservation, and a real PS5/PS4 handshake across
+  networks. See `docs/remote-play-integration-status.md` for the ledger.
 - HDR for PS5 (HEVC Main10) is an **experimental opt-in** toggle in Settings
   (`VideoConfig.hdr` → `CHIAKI_CODEC_H265_HDR`). Off by default, which leaves
   the known-good H.264 path untouched; on that path auto-downgrade is disabled
