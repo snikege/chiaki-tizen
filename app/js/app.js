@@ -2518,28 +2518,60 @@ function showDebugReport(uploadToDrive) {
 
 function uploadDebugReportToDrive(report, status) {
   var urlEl = document.getElementById('drive-log-url');
-  var url = urlEl ? String(urlEl.value || '').trim() : '';
-  if (!url || !/^http:\/\/(?:\d{1,3}\.){3}\d{1,3}:\d+\/upload\?key=[A-Za-z0-9-]+$/i.test(url)) {
-    status.textContent = 'Paste the Android receiver address shown in the phone app.';
+  // Samsung's older WebKit can leave clipboard whitespace/control characters
+  // in input.value. Normalize those and accept the URL anywhere in pasted text.
+  var raw = urlEl ? String(urlEl.value || '') : '';
+  var match = raw.replace(/[\\r\\n\\t ]/g, '').match(/https?:\\/\\/[^\\s"'<>]+/i);
+  var url = match ? match[0].replace(/[),.;]+$/, '') : '';
+  url = url.replace(/[\\u200B-\\u200D\\uFEFF]/g, '');
+  var valid = /^http:\\/\\/\\d{1,3}(?:\\.\\d{1,3}){3}:\\d+\\/upload\\?key=[A-Za-z0-9_-]+$/i.test(url);
+  if (!valid) {
+    status.textContent = 'URL non riconosciuto (caratteri: ' + raw.length + '). Incolla l’indirizzo completo mostrato sul telefono.';
     status.className = 'status err';
+    reportDiag('log-upload', 'invalid receiver URL length=' + raw.length);
     return;
   }
-  try { localStorage.setItem(DRIVE_LOG_URL_KEY, url); } catch (e) {}
-  status.textContent = 'Sending diagnostic report to Android phone...';
+  try {
+    localStorage.setItem(DRIVE_LOG_URL_KEY, url);
+    if (urlEl) urlEl.value = url;
+  } catch (e) {}
+  status.textContent = 'Invio log al telefono in corso...';
   status.className = 'status';
-  fetch(url, {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: String(report || '').slice(0, 180000)
-  }).then(function() {
-    // no-cors hides the response; check the receiver screen for a saved-file confirmation.
-    status.textContent = 'Transfer request sent. Check the Android receiver and Downloads/ChiakiLogs.';
-    status.className = 'status ok';
-  }).catch(function(err) {
-    status.textContent = 'Phone transfer failed: ' + (err && err.message ? err.message : 'network error');
+  reportDiag('log-upload', 'starting receiver=' + url.replace(/key=.*/, 'key=[redacted]'));
+  var body = String(report || '').slice(0, 180000);
+  // Prefer XHR on Tizen: fetch/no-cors is inconsistently implemented on older
+  // Samsung WebKit. XHR also gives a useful network error for the TV status.
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+    xhr.timeout = 12000;
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        status.textContent = 'Log inviato. Controlla Chiaki Log Receiver sul telefono.';
+        status.className = 'status ok';
+      } else {
+        status.textContent = 'Telefono raggiunto, ma risposta HTTP ' + xhr.status + '.';
+        status.className = 'status err';
+      }
+      reportDiag('log-upload', 'http status=' + xhr.status);
+    };
+    xhr.onerror = function() {
+      status.textContent = 'Connessione al telefono non riuscita. Verifica stessa Wi-Fi e app aperta.';
+      status.className = 'status err';
+      reportDiag('log-upload', 'xhr network error');
+    };
+    xhr.ontimeout = function() {
+      status.textContent = 'Timeout: il telefono non risponde sulla rete Wi-Fi.';
+      status.className = 'status err';
+      reportDiag('log-upload', 'xhr timeout');
+    };
+    xhr.send(body);
+  } catch (err) {
+    status.textContent = 'Errore invio: ' + (err && err.message ? err.message : 'rete non disponibile');
     status.className = 'status err';
-  });
+    reportDiag('log-upload', 'exception ' + (err && err.message ? err.message : String(err)));
+  }
 }
 
 function resetSavedData() {
