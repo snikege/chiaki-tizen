@@ -94,6 +94,17 @@ EOF
 		cat "$BUILD_DIR/chiaki-tizen.js"
 	} > "$APP_DIR/wasm_modules/chiaki-tizen.js"
 	cp "$BUILD_DIR/chiaki-tizen.wasm" "$APP_DIR/wasm_modules/"
+	# Older Samsung Emscripten toolchains emit a separate memory initializer.
+	# The generated JS requests chiaki-tizen.js.mem at runtime; omitting it
+	# produces a startup error on Tizen even though the .wasm file is present.
+	if [ -f "$BUILD_DIR/chiaki-tizen.js.mem" ]; then
+		cp "$BUILD_DIR/chiaki-tizen.js.mem" "$APP_DIR/wasm_modules/"
+	fi
+	if grep -q 'chiaki-tizen.js.mem' "$BUILD_DIR/chiaki-tizen.js" && \
+	   [ ! -f "$APP_DIR/wasm_modules/chiaki-tizen.js.mem" ]; then
+		echo "[app] missing chiaki-tizen.js.mem required by generated loader" >&2
+		exit 1
+	fi
 	python3 - "$APP_DIR/wasm_modules/chiaki-tizen.js" <<'EOF'
 from pathlib import Path
 import sys
