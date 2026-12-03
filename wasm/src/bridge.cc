@@ -1212,11 +1212,10 @@ CT_EXPORT int ct_session_start(const char *host, int ps5,
 // the holepunch adapter (holepunch_bridge.c) and run the same session path as
 // local play — chiaki drives the adapter for the control/data sockets.
 //
-// NOTE: the transport that produces ctrl_fd/data_fd (STUN + candidate check
-// over the Tizen Sockets Extension, driven by the JS signaling state machine)
-// is the next integration step; until it exists nothing calls this. The
-// regist-info fields are zeroed here — an already-paired console (we hold its
-// regist_key/morning) does not need the remote-registration data1/data2.
+// The JS signaling flow has already gathered STUN candidates and completed
+// both UDP candidate checks over the Tizen Sockets Extension. The regist-info
+// fields are zeroed here because an already-paired console uses its saved
+// regist_key/morning; auto-registration supplies its own registration data.
 CT_EXPORT int ct_session_start_remote(int ps5,
 	const char *regist_key_b64, const char *morning_b64,
 	int resolution_preset, int fps_preset, int hdr,
