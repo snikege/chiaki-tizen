@@ -529,7 +529,9 @@ function postJson(url, body) {
 // 1. Create a remote play session and learn the push-WS FQDN.
 function createSession() {
   state.phase = 'creating';
-  var pushCtxId = cryptoRandomHex(8); // TODO: match the official app's format
+  // PSN pushContextId is a UUID. Generate RFC 4122 version 4 bytes with
+  // the platform CSPRNG instead of the previous short hex token.
+  var pushCtxId = cryptoRandomUuid();
   var body = { remotePlaySessions: [ { members: [ {
     accountId: 'me', deviceUniqueId: 'me', platform: 'me',
     pushContexts: [ { pushContextId: pushCtxId } ]
@@ -839,6 +841,22 @@ function cryptoRandomHex(nbytes) {
   var a = new Uint8Array(nbytes);
   (window.crypto || window.msCrypto).getRandomValues(a);
   return Array.prototype.map.call(a, function(b) {
+    return ('0' + b.toString(16)).slice(-2);
+  }).join('');
+}
+
+function cryptoRandomUuid() {
+  var bytes = new Uint8Array(16);
+  (window.crypto || window.msCrypto).getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant
+  var hex = cryptoRandomHexFromBytes(bytes);
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' +
+    hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+}
+
+function cryptoRandomHexFromBytes(bytes) {
+  return Array.prototype.map.call(bytes, function(b) {
     return ('0' + b.toString(16)).slice(-2);
   }).join('');
 }
