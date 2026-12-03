@@ -3,7 +3,7 @@ name: Transport regression tests
 on:
   push:
     branches:
-      - codex/psn-transport-hardening
+      - codex/android-log-receiver
   pull_request:
 
 jobs:
