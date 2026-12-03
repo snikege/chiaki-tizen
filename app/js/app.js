@@ -2518,13 +2518,13 @@ function showDebugReport(uploadToDrive) {
 
 function uploadDebugReportToDrive(report, status) {
   var urlEl = document.getElementById('drive-log-url');
-  // Samsung's older WebKit can leave clipboard whitespace/control characters
-  // in input.value. Normalize those and accept the URL anywhere in pasted text.
+  // Normalize clipboard whitespace and invisible characters from Samsung WebKit.
   var raw = urlEl ? String(urlEl.value || '') : '';
-  var match = raw.replace(/[\\r\\n\\t ]/g, '').match(/https?:\\/\\/[^\\s"'<>]+/i);
+  var compact = raw.replace(/[\r\n\t ]/g, '');
+  var match = compact.match(/https?:\/\/[^\s"'<>]+/i);
   var url = match ? match[0].replace(/[),.;]+$/, '') : '';
-  url = url.replace(/[\\u200B-\\u200D\\uFEFF]/g, '');
-  var valid = /^http:\\/\\/\\d{1,3}(?:\\.\\d{1,3}){3}:\\d+\\/upload\\?key=[A-Za-z0-9_-]+$/i.test(url);
+  url = url.replace(/[\u200B-\u200D\uFEFF]/g, '');
+  var valid = /^http:\/\/\d{1,3}(?:\.\d{1,3}){3}:\d+\/upload\?key=[A-Za-z0-9_-]+$/i.test(url);
   if (!valid) {
     status.textContent = 'URL non riconosciuto (caratteri: ' + raw.length + '). Incolla l’indirizzo completo mostrato sul telefono.';
     status.className = 'status err';
@@ -2539,8 +2539,7 @@ function uploadDebugReportToDrive(report, status) {
   status.className = 'status';
   reportDiag('log-upload', 'starting receiver=' + url.replace(/key=.*/, 'key=[redacted]'));
   var body = String(report || '').slice(0, 180000);
-  // Prefer XHR on Tizen: fetch/no-cors is inconsistently implemented on older
-  // Samsung WebKit. XHR also gives a useful network error for the TV status.
+  // XHR is more consistently supported than fetch/no-cors on older Tizen WebKit.
   try {
     var xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
