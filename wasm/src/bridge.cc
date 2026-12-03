@@ -27,6 +27,7 @@
 #include <string>
 #include <memory>
 #include <functional>
+#include <mutex>
 #include <thread>
 #include <vector>
 #include <chrono>
@@ -198,6 +199,7 @@ struct BridgeState
 
 	// PSN remote-play transport (over-the-internet)
 	ws_client *psn_ws = nullptr;
+	std::mutex psn_ws_mutex;
 	std::thread psn_ws_thread;
 	std::atomic<bool> psn_ws_running{false};
 	int psn_ctrl_fd = -1;
@@ -1329,8 +1331,16 @@ static void PsnWsListen(std::string token, std::string fqdn)
 		EmitEvent("psnWsClosed", std::string("\"reason\":\"") + ws_strerror(s) + "\"");
 		return;
 	}
-	if(g_state)
+	{
+		std::lock_guard<std::mutex> lock(g_state->psn_ws_mutex);
+		// Close may have been requested while DNS/TCP/TLS connect was in flight.
+		if(!g_state->psn_ws_running.load())
+		{
+			ws_close(c);
+			return;
+		}
 		g_state->psn_ws = c;
+	}
 	EmitEvent("psnWsOpen");
 
 	std::vector<uint8_t> buf(65536);
@@ -1352,9 +1362,12 @@ static void PsnWsListen(std::string token, std::string fqdn)
 		if(opcode == WS_OP_TEXT || opcode == WS_OP_BIN)
 			EmitEvent("psnNotification", "\"data\":\"" + b64(buf.data(), n) + "\"");
 	}
+	{
+		std::lock_guard<std::mutex> lock(g_state->psn_ws_mutex);
+		if(g_state->psn_ws == c)
+			g_state->psn_ws = nullptr;
+	}
 	ws_close(c);
-	if(g_state)
-		g_state->psn_ws = nullptr;
 	EmitEvent("psnWsClosed", "\"reason\":\"" + close_reason + "\"");
 }
 
@@ -1378,8 +1391,20 @@ CT_EXPORT void ct_psn_ws_close()
 		if(!g_state)
 			return;
 		g_state->psn_ws_running = false;
+		{
+			std::lock_guard<std::mutex> lock(g_state->psn_ws_mutex);
+			if(g_state->psn_ws)
+				ws_interrupt(g_state->psn_ws);
+		}
+		// The socket shutdown wakes ws_recv; join before allowing a new listener
+		// to reuse BridgeState or its WebSocket pointer.
 		if(g_state->psn_ws_thread.joinable())
-			g_state->psn_ws_thread.detach(); // ws_recv unblocks and the thread exits
+		{
+			if(g_state->psn_ws_thread.get_id() == std::this_thread::get_id())
+				g_state->psn_ws_thread.detach();
+			else
+				g_state->psn_ws_thread.join();
+		}
 	});
 }
 
