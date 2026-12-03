@@ -5,6 +5,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <fcntl.h>
+#include <errno.h>
 
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -110,9 +112,26 @@ punch_status punch_run(int fd, const punch_candidate *candidates, size_t n,
 	if(fd < 0 || !candidates || !n || !ids || !selected)
 		return PUNCH_ERR_ARG;
 
+	// Use an unpredictable per-attempt id so an unrelated UDP packet
+	// cannot satisfy the response check by guessing a fixed value.
 	uint8_t req_id[PUNCH_REQID_SIZE];
-	for(int i = 0; i < PUNCH_REQID_SIZE; i++)
-		req_id[i] = (uint8_t)(0xA0 + i); // deterministic for the spike/test
+	int random_fd = open("/dev/urandom", O_RDONLY);
+	if(random_fd < 0)
+		return PUNCH_ERR_IO;
+	size_t random_off = 0;
+	while(random_off < sizeof(req_id))
+	{
+		ssize_t got = read(random_fd, req_id + random_off, sizeof(req_id) - random_off);
+		if(got < 0 && errno == EINTR)
+			continue;
+		if(got <= 0)
+		{
+			close(random_fd);
+			return PUNCH_ERR_IO;
+		}
+		random_off += (size_t)got;
+	}
+	close(random_fd);
 
 	uint8_t req[PUNCH_PKT_SIZE];
 	punch_build_request(req, ids, req_id);
