@@ -454,6 +454,75 @@ function schedulePersistentBackup() {
   persistentBackupTimer = setTimeout(writePersistentBackup, 800);
 }
 
+/*
+ * Lightweight crash diagnostics. Appends only event/checkpoint lines to one
+ * file in Documents/ChiakiTizen. Writes are debounced and the file is rotated
+ * before it exceeds 256 KiB; no continuous polling or media/network capture.
+ */
+var TV_DIAG_FILE = 'diagnostics.txt';
+var TV_DIAG_MAX_BYTES = 256 * 1024;
+var tvDiagQueue = [];
+var tvDiagTimer = null;
+var tvDiagWriting = false;
+
+function flushTvDiagnostics() {
+  if (tvDiagWriting || !tvDiagQueue.length || !persistentBackupAvailable()) return;
+  if (tvDiagTimer) { clearTimeout(tvDiagTimer); tvDiagTimer = null; }
+  var batch = tvDiagQueue.splice(0, 80);
+  var payload = batch.join('\n') + '\n';
+  tvDiagWriting = true;
+  resolvePersistentBackupDir('rw', function(dir) {
+    function finish() {
+      tvDiagWriting = false;
+      if (tvDiagQueue.length && !tvDiagTimer)
+        tvDiagTimer = setTimeout(flushTvDiagnostics, 1500);
+    }
+    function write(file, mode) {
+      try {
+        file.openStream(mode, function(stream) {
+          try {
+            stream.write(payload);
+            stream.close();
+          } catch (err) {
+            try { stream.close(); } catch (closeErr) {}
+          }
+          finish();
+        }, function() { finish(); }, 'UTF-8');
+      } catch (err) { finish(); }
+    }
+    function rotateAndWrite(file) {
+      try {
+        var size = Number(file.fileSize || 0);
+        if (size + payload.length > TV_DIAG_MAX_BYTES) {
+          dir.deleteFile(file.fullPath, function() {
+            try { write(dir.createFile(TV_DIAG_FILE), 'w'); }
+            catch (err) { finish(); }
+          }, function() { finish(); });
+        } else {
+          write(file, 'a');
+        }
+      } catch (err) { finish(); }
+    }
+    try {
+      dir.resolve(TV_DIAG_FILE, rotateAndWrite, function() {
+        try { write(dir.createFile(TV_DIAG_FILE), 'w'); }
+        catch (err) { finish(); }
+      }, 'rw');
+    } catch (err) { finish(); }
+  }, function() {
+    tvDiagWriting = false;
+  });
+}
+
+window.__ctPersistDiag = function(line) {
+  if (typeof line !== 'string' || !line) return;
+  tvDiagQueue.push(line.slice(0, 700));
+  if (tvDiagQueue.length > 200) tvDiagQueue.shift();
+  if (!tvDiagTimer && !tvDiagWriting)
+    tvDiagTimer = setTimeout(flushTvDiagnostics, 1200);
+};
+
+
 function deletePersistentBackup(done) {
   if (persistentBackupTimer) {
     clearTimeout(persistentBackupTimer);
