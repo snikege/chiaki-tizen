@@ -3,10 +3,8 @@
  * Architecture (see docs/remote-play-phase1-design.md):
  *   - JS (this file): PSN OAuth token, the REST calls (fetch — headers OK),
  *     JSON build/parse, and the offer/answer/candidate state machine.
- *   - WASM (psn_transport, TODO): the authenticated push WebSocket (mbedTLS +
- *     framing — the browser WebSocket API can't set the required headers),
- *     STUN, and the UDP hole-punch. The proven spikes for those live in
- *     wasm/spikes/{wss,stun,punch}/ and are being promoted into the module.
+ *   - WASM: authenticated push WebSocket (mbedTLS + framing), STUN, and UDP
+ *     hole-punch transport, exposed through the ct_psn_* bridge functions.
  *
  * STATUS: experimental. The OAuth login/account-id helper and signaling state
  * machine mirror chiaki-ng's Remote Play path. Remaining known work is tracked
@@ -573,21 +571,6 @@ function startConsoleSession() {
   });
 }
 
-// 2. Open the authenticated push WebSocket — IN WASM (JS can't set the headers).
-function openPushChannel() {
-  state.phase = 'ws';
-  var T = window.ChiakiTizen && window.ChiakiTizen.psnTransport;
-  if (!T || !T.wsOpen) {
-    // TODO(2): implement ct_psn_ws_open in the WASM transport. Headers required:
-    //   Authorization: Bearer <token>
-    //   Sec-WebSocket-Protocol: np-pushpacket
-    //   X-PSN-APP-TYPE: REMOTE_PLAY   (+ X-PSN-APP-VER / -OS-VER / -PROTOCOL-VERSION
-    //                                    / -KEEP-ALIVE-STATUS-TYPE / -RECONNECTION)
-    return Promise.reject(new Error('WASM push-WS transport not wired yet'));
-  }
-  return T.wsOpen(state.token, state.wsFqdn); // emits notifications -> onNotification
-}
-
 // Build the connRequest JSON object (mirrors session_connrequest_fmt).
 function buildConnRequest() {
   var candidates = state.localCandidates.map(function(c) {
@@ -683,19 +666,6 @@ function extractBody(json) {
   try { return JSON.parse(jstr); } catch (e) {}
   var end = jstr.lastIndexOf('}');
   return end > 0 ? JSON.parse(jstr.slice(0, end + 1)) : null;
-}
-
-// 4. Punch to the console's candidates (candidate-check) IN WASM, passing the
-//    signaling ids. portType: 0=ctrl, 1=data.
-function runPunch(portType) {
-  state.phase = 'punching';
-  var T = window.ChiakiTizen && window.ChiakiTizen.psnTransport;
-  if (!T || !T.punch) return Promise.reject(new Error('WASM punch transport not wired'));
-  var csv = state.remoteCandidates.map(function(c) { return c.ip + ':' + c.port; }).join(',');
-  T.punch(csv, portType | 0, state.hashedLocalB64, state.hashedConsoleB64,
-    state.sidLocal, state.sidConsole);
-  // Result returns asynchronously via the psnPunch event (onTransportEvent).
-  return Promise.resolve();
 }
 
 // 5. Hand the punched sockets to chiaki and start the stream.
