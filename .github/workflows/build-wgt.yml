@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - codex/psn-transport-hardening
+      - codex/psn-storage-recovery
 
 jobs:
   build-wgt:
@@ -14,7 +15,7 @@ jobs:
       - name: Checkout Chiaki Tizen
         uses: actions/checkout@v4
         with:
-          ref: codex/psn-transport-hardening
+          ref: ${{ github.ref_name }}
           path: chiaki-tizen
 
       - name: Install build tools
