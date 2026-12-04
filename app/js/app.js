@@ -364,12 +364,21 @@ function buildPersistentBackupState() {
 
 function applyPersistentBackupState(data) {
   if (!data || data.app !== 'chiaki-tizen' || !data.localStorage)
-    return false;
+    return { valid: false, restoredKeys: 0, preservedKeys: 0 };
+  var restoredKeys = 0;
+  var preservedKeys = 0;
   PERSISTENT_BACKUP_KEYS.forEach(function(key) {
-    if (Object.prototype.hasOwnProperty.call(data.localStorage, key))
+    if (!Object.prototype.hasOwnProperty.call(data.localStorage, key)) return;
+    // Merge rather than replace: a partial localStorage state must not prevent
+    // recovery of missing PSN credentials, nor overwrite newer local values.
+    if (localStorage.getItem(key) == null) {
       localStorage.setItem(key, String(data.localStorage[key]));
+      restoredKeys++;
+    } else {
+      preservedKeys++;
+    }
   });
-  return true;
+  return { valid: true, restoredKeys: restoredKeys, preservedKeys: preservedKeys };
 }
 
 function resolvePersistentBackupDir(mode, ok, fail) {
@@ -565,11 +574,9 @@ function deletePersistentBackup(done) {
 }
 
 function restorePersistentBackup(done) {
-  if (hasLocalIdentityState()) {
-    setPersistentBackupStatus('local state present');
-    if (done) done(false);
-    return;
-  }
+  // Always inspect the backup. A partially populated localStorage (for
+  // example, a console entry without PSN tokens) must not block recovery.
+  var hadLocalState = hasLocalIdentityState();
   if (!persistentBackupAvailable()) {
     setPersistentBackupStatus('unavailable');
     if (done) done(false);
@@ -599,8 +606,18 @@ function restorePersistentBackup(done) {
               var text = stream.read(file.fileSize || 0);
               stream.close();
               var data = JSON.parse(text || '{}');
-              persistentBackupRestored = applyPersistentBackupState(data);
-              setPersistentBackupStatus(persistentBackupRestored ? 'restored' : 'ignored');
+              var merge = applyPersistentBackupState(data);
+              persistentBackupRestored = !!(merge.valid && merge.restoredKeys > 0);
+              if (!merge.valid) {
+                setPersistentBackupStatus('ignored invalid backup');
+              } else if (merge.restoredKeys > 0) {
+                setPersistentBackupStatus('restored ' + merge.restoredKeys + ' missing keys');
+                if (window.__ctReport)
+                  window.__ctReport('storage', 'backup merge restored=' + merge.restoredKeys +
+                    ' preserved=' + merge.preservedKeys + ' hadLocalState=' + hadLocalState);
+              } else {
+                setPersistentBackupStatus('local state already complete');
+              }
               finish(persistentBackupRestored);
             } catch (err) {
               try { stream.close(); } catch (e) {}

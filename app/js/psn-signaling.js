@@ -155,6 +155,9 @@ function saveTokenBundle(json, deferProfileSave) {
   var expiresIn = parseInt(json.expires_in, 10);
   if (expiresIn > 0)
     localStorage.setItem('psnTokenExpiresAt', String(Date.now() + Math.max(0, expiresIn - 60) * 1000));
+  // Persist the token bundle immediately. If Sony's account-ID lookup fails,
+  // the user can retry that step without losing the successful OAuth exchange.
+  notifyPersistentBackup();
   if (!deferProfileSave) saveCurrentProfile();
   return json.access_token;
 }
@@ -251,8 +254,13 @@ function fetchAccountId(accessToken) {
     if (!r.ok) throw new Error('PSN account request failed: ' + r.status);
     return r.json();
   }).then(function(json) {
+    var accountId = json && json.user_id;
+    if (accountId == null || String(accountId).replace(/\\D/g, '') === '')
+      throw new Error('PSN did not return a valid account ID; the access token was saved, retry the login lookup');
     saveOnlineId(json, true);
-    var b64 = saveAccountIds(json && json.user_id, true);
+    var b64 = saveAccountIds(accountId, true);
+    if (!b64)
+      throw new Error('PSN account ID could not be converted; the access token was saved');
     saveCurrentProfile();
     if (window.__ctReport) window.__ctReport('psn-auth', 'account profile stored');
     return b64;
