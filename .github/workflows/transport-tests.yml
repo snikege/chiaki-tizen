@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - codex/psn-transport-hardening
+      - codex/psn-storage-recovery
   pull_request:
 
 jobs:
